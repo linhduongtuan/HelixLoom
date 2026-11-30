@@ -113,7 +113,7 @@ fn summary(before: &[Read], after: &[Read]) -> String {
 
 fn run_inner(args: &[String]) -> Result<(), String> {
     let a = parse(args)?;
-    let input = reads::load(&a.inputs.join(","))?;
+    let input = reads::load_files(&a.inputs)?;
     let corrected = correct(&input, &a.params)?;
     let text = fasta(&corrected);
     match &a.output {

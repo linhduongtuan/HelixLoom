@@ -35,6 +35,8 @@ HelixLoom workstation server
   helixloom variants REF READS     the differences between reads and a reference, and the consensus, for one copy of a sequence: VCF, FASTA (`variants --help`)
   helixloom count -a ANN SAM...    the reads on each gene, from SAM files and a GTF, GFF3 or SAF annotation, after featureCounts (`count --help`)
   helixloom correct READS...       correct long noisy reads with the reads that overlap them, after NECAT: FASTA out (`correct --help`)
+  helixloom longasm READS...       assemble corrected long reads and join the contigs with the raw reads, after NECAT (`longasm --help`)
+  helixloom pangwas -g G -t T      the genes that go with traits, from a gene presence/absence table, after Scoary (`pangwas --help`)
   helixloom dbg READS...           assemble short reads with a de Bruijn graph in the manner of SPAdes: contigs as FASTA, the graph as GFA (`dbg --help`)
   helixloom hybrid GRAPH.gfa LONG  join a short-read assembly graph with long reads in the manner of Unicycler (bridges, circles, start gene; `hybrid --help`)
   helixloom gfa inspect FILE       check a GFA assembly graph and print its segment, link and component counts (`gfa --help`)
@@ -792,6 +794,8 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         "variants" | "call" | "bcftools" => crate::seq::variants::cli::run(rest),
         "count" | "featurecounts" => crate::seq::count::cli::run(rest),
         "correct" | "necat" => crate::seq::correct::cli::run(rest),
+        "pangwas" | "scoary" => crate::seq::pangwas::cli::run(rest),
+        "longasm" => crate::seq::longasm::cli::run(rest),
         "dbg" | "debruijn" | "spades" => crate::seq::debruijn::cli::run(rest),
         "hybrid" | "unicycler" => crate::seq::hybrid::cli::run(rest),
         "gfa" => crate::seq::gfa::cli::run(rest),

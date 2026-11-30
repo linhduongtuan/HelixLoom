@@ -268,6 +268,40 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         group: ALIGNMENT,
+        analysis: "Assembly of long reads and joining of contigs (after NECAT)",
+        standard: Standard::Known,
+        against: "Hand-made overlaps, graphs and contigs for each rule; reads simulated from random circles, lines, chimeras and genomes with a long repeat, error-free and with 12 to 18 % errors.",
+        result: "Error-free reads of a 30 kb circle give that circle to the base, a chimeric read is cut and joins nothing, and uncorrected reads close a stretch of 1,000 bases that no corrected read covers. In a throwaway sweep, 12 % errors gave one circle at 99.8 to 99.9 % identity, about 0.1 % short, and 18 % errors 96.9 to 98.5 %.",
+        limits: "Never run on real reads and never compared with NECAT (which states no licence: only its paper was used, and not its supplementary numbers), Flye or Canu. Contigs are not polished. A repeat longer than the reads breaks the assembly, and a contig that ends at one can carry a few bases of the wrong side; joining by second-best alignments once closed a false circle through such a repeat, and cleaning the graph once dropped the parts between copies of a repeat, both now prevented and kept by tests. A read that goes round a plasmid more than once becomes the contig. Small genomes only.",
+        tests: &[
+            (
+                "src/seq/longasm/tests.rs",
+                "error_free_reads_of_a_circle_give_one_circle_that_is_the_genome",
+            ),
+            (
+                "src/seq/longasm/tests.rs",
+                "a_repeat_longer_than_the_reads_breaks_the_assembly_and_joins_nothing_wrongly",
+            ),
+            (
+                "src/seq/longasm/bridge/tests.rs",
+                "contigs_that_end_deep_inside_a_repeat_are_not_closed_into_a_circle_through_it",
+            ),
+            (
+                "src/seq/longasm/graph/tests.rs",
+                "an_edge_that_two_others_say_is_taken_out_with_its_twin",
+            ),
+            (
+                "src/pipeline/asm/long/tests.rs",
+                "uncorrected_reads_come_out_as_one_circle_that_says_so",
+            ),
+            (
+                "src/seq/longasm/graph/tests.rs",
+                "two_loops_from_a_node_back_to_it_are_no_bubble",
+            ),
+        ],
+    },
+    Check {
+        group: ALIGNMENT,
         analysis: "Joining an assembly graph with long reads (after Unicycler)",
         standard: Standard::Known,
         against: "Circles of random bases with a repeat that short reads cannot span, graphs that the HelixLoom assembler makes of error-free short reads of them, and long reads simulated from them with 6 % errors on either strand; segments with a gap that the graph lacks; graphs and bridges made by hand with the sequences known; genes taken from the circle, on both strands and across the join.",
@@ -482,6 +516,40 @@ pub const CHECKS: &[Check] = &[
             (
                 "src/ui/windows/aln_primers_tests.rs",
                 "the_consensus_opens_with_the_primers_as_features_in_the_right_places",
+            ),
+        ],
+    },
+    Check {
+        group: TREES,
+        analysis: "Genes that go with a trait (after Scoary)",
+        standard: Standard::Known,
+        against: "Fisher's and the binomial test on hand-worked tables and the examples of Scoary's paper; the trees of its figures; the count of pairs against every way of taking them on 3,000 random trees; made-up data with a causal and a lineage gene.",
+        result: "The paper's p values and pair counts come out, the fast count equals the slow one on every random tree, and a gene that follows one split of the tree passes Fisher's test and fails the pairwise comparisons while a gene that changes many times passes both.",
+        limits: "Never run on real data and never compared with Scoary (GPL: written from its README and paper, none of its source read). The first row of the paper's Table 1 cannot come from the paper's own description of the pairwise p values, so Scoary may differ there. The tree made from gene presence is rough: give one made from sequences.",
+        tests: &[
+            (
+                "src/seq/pangwas/stats/tests.rs",
+                "the_fisher_test_gives_the_known_two_sided_values",
+            ),
+            (
+                "src/seq/pangwas/stats/tests.rs",
+                "the_binomial_test_is_two_sided_and_exact",
+            ),
+            (
+                "src/seq/pangwas/pairs/tests.rs",
+                "on_random_trees_the_count_is_that_of_every_way_of_taking_pairs",
+            ),
+            (
+                "src/seq/pangwas/tests.rs",
+                "the_lineage_gene_passes_fishers_test_and_fails_the_pairwise_one",
+            ),
+            (
+                "src/seq/pangwas/cli/tests.rs",
+                "results_are_written_for_each_trait_and_a_trait_that_cannot_be_tested_is_passed_over",
+            ),
+            (
+                "src/seq/pangwas/tests.rs",
+                "the_chance_of_an_unrelated_gene_passing_the_permutations_is_no_more_than_the_cut_off",
             ),
         ],
     },

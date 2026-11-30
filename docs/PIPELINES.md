@@ -25,7 +25,7 @@ step species
 | `tree` | alignment | tree | `engine=builtin` (likelihood search) or `engine=iqtree`; `bootstrap=N` (only with `iqtree`) |
 | `species` | trees | tree | none (the ASTRAL method: `helixloom astral --help`) |
 | `gfa-inspect` | gfa | graph-summary | none. Produces the same six metrics as `helixloom gfa inspect`. |
-| `trim`, `filter`, `assemble`, `hybrid`, `flye`, `concatemer`, `circularize`, `rotate`, `medaka` | reads, gfa or sequences | reads, gfa or sequences | the assembly routes: see `docs/ROUTES.md`. |
+| `trim`, `filter`, `assemble`, `hybrid`, `flye`, `longasm`, `concatemer`, `circularize`, `rotate`, `medaka` | reads, gfa or sequences | reads, gfa or sequences | the assembly routes: see `docs/ROUTES.md`. |
 
 Each step must take what the one before gives; the file is refused otherwise, saying which step. **A tree made for each file is
 gathered into the list of trees that `species` takes**, so the steps before the first one that takes trees are done for each file

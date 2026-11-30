@@ -9,6 +9,7 @@
 //! | `assemble` | reads | gfa | `helixloom dbg` (`seq::debruijn`) |
 //! | `hybrid` | gfa | sequences | `helixloom hybrid` (`seq::hybrid`), with the long reads of `long=` |
 //! | `flye` | reads | sequences | the installed Flye |
+//! | `longasm` | reads | sequences | `helixloom longasm` (`seq::longasm`): the long reads corrected, assembled and joined |
 //! | `concatemer` | sequences | sequences | `seq::circular::find_concatemer` |
 //! | `circularize` | sequences | sequences | `seq::circular::end_overlap` |
 //! | `rotate` | sequences | sequences | `seq::hybrid::rotate`, with the genes of `genes=` |
@@ -21,6 +22,7 @@
 mod contigs;
 mod external;
 mod graph;
+mod long;
 mod reads;
 pub mod routes;
 
@@ -82,6 +84,12 @@ pub enum AsmStep {
         mode: String,
         /// `auto` or a size such as `5m`.
         genome_size: String,
+    },
+    Longasm {
+        /// `auto` (every read is used) or a size such as `60k`.
+        genome_size: String,
+        /// `yes` when the reads are corrected already: they are then not corrected, and nothing joins the contigs.
+        corrected: String,
     },
     Concatemer {
         min_identity: u8,
@@ -147,6 +155,7 @@ impl AsmStep {
             AsmStep::Assemble { .. } => "assemble",
             AsmStep::Hybrid { .. } => "hybrid",
             AsmStep::Flye { .. } => "flye",
+            AsmStep::Longasm { .. } => "longasm",
             AsmStep::Concatemer { .. } => "concatemer",
             AsmStep::Circularize { .. } => "circularize",
             AsmStep::Rotate { .. } => "rotate",
@@ -159,7 +168,8 @@ impl AsmStep {
             AsmStep::Trim { .. }
             | AsmStep::Filter { .. }
             | AsmStep::Assemble { .. }
-            | AsmStep::Flye { .. } => Kind::Reads,
+            | AsmStep::Flye { .. }
+            | AsmStep::Longasm { .. } => Kind::Reads,
             AsmStep::Hybrid { .. } => Kind::Gfa,
             _ => Kind::Sequences,
         }
@@ -222,6 +232,10 @@ impl AsmStep {
             AsmStep::Flye { mode, genome_size } => {
                 vec![("mode", s(mode)), ("genome-size", s(genome_size))]
             }
+            AsmStep::Longasm {
+                genome_size,
+                corrected,
+            } => vec![("genome-size", s(genome_size)), ("corrected", s(corrected))],
             AsmStep::Concatemer {
                 min_identity,
                 min_unit,
@@ -271,6 +285,10 @@ impl AsmStep {
             "flye" => AsmStep::Flye {
                 mode: "nano-raw".into(),
                 genome_size: auto(),
+            },
+            "longasm" => AsmStep::Longasm {
+                genome_size: auto(),
+                corrected: "no".into(),
             },
             "concatemer" => AsmStep::Concatemer {
                 min_identity: 95,
@@ -384,6 +402,17 @@ impl AsmStep {
                     ));
                 }
                 *genome_size = v.to_string();
+            }
+            (AsmStep::Longasm { genome_size, .. }, "genome-size") => {
+                if v != "auto" && crate::seq::longasm::parse_size(v).is_none() {
+                    return Err(format!(
+                        "longasm: genome-size is auto or a size such as 5m or 60k, not {v}"
+                    ));
+                }
+                *genome_size = v.to_string();
+            }
+            (AsmStep::Longasm { corrected, .. }, "corrected") => {
+                *corrected = one_of(name, key, v, &["no", "yes"])?
             }
             (AsmStep::Concatemer { min_identity, .. }, "min-identity")
             | (AsmStep::Circularize { min_identity, .. }, "min-identity") => {
@@ -499,6 +528,13 @@ impl AsmStep {
                 *overlap,
             ),
             (AsmStep::Flye { .. }, Value::Reads(r)) => external::flye(self, r),
+            (
+                AsmStep::Longasm {
+                    genome_size,
+                    corrected,
+                },
+                Value::Reads(r),
+            ) => long::assemble(r, genome_size, corrected == "yes"),
             (
                 AsmStep::Concatemer {
                     min_identity,

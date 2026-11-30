@@ -750,14 +750,36 @@ what exists and its rules are written down exactly, so it is first.
    The code was broken on purpose in 57 places and all 56 that change something are caught (6 only after tests were added); an independent reading
    found five faults in stages 1 of 2.9 and 2.10 and here (U letters of RNA, a quadratic name check, an unsure N, a SAM position 0, an insertion
    after a skip), all fixed. **Never run on real reads or compared with NECAT**; small genomes only.
-3. **Assembly of the corrected reads** (planned, L): overlaps, filtering of reads and overlaps by coverage, identity and overhang, a string
-   graph (transitive edges removed; the best edge in and out of each node), tips and bubbles, contigs; then bridging of contigs with the raw reads
-   (reads grouped by the length of the gap, within 1,000 bases), and the routes of `docs/ROUTES.md` able to use it in place of Flye.
+3. **Assembly of the corrected reads, after NECAT: built, 30 November 2026** (`docs/ASSEMBLY.md`, `helixloom longasm`, `src/seq/longasm/`, the
+   pipeline step `longasm`): the longest reads to 40 times a given genome size, trimming to what overlaps over 90 % identity cover, overlaps by the
+   program's mapper classed after miniasm's paper, identity levels per read, a coverage filter, a string graph (edges said again removed, the best
+   edge kept at each end, short dead ends and second ways cut), contigs and circles, then joining by the uncorrected reads (gaps grouped within
+   1,000 bases, the group with the largest identity times length, one read filling the gap). It can stand where Flye stands in the routes. On
+   simulated reads of circles of 30 to 100 kb with 12 % errors: one circle at 99.8 to 99.9 % identity, about 0.1 % short (not polished). Joining by
+   second-best alignments made **a false circle through a long repeat** in 2 of 6 made-up genomes; with primary alignments only, none in 10 (a test
+   keeps the case). The code was broken on purpose in 102 places and all are caught, most of the late ones only after tests were added. An independent
+   reading found six faults, among them **two ways the graph cleaning silently dropped sequence at repeats**; five are fixed, and one limit remains (a
+   read that goes round a plasmid twice becomes the contig; the pipeline's `concatemer` step cuts it). **Never run on real
+   reads or compared with NECAT** (whose supplementary numbers were not read); small genomes only.
 4. **A short-read aligner after seed-and-vote** (planned, M to L): 16-base seeds indexed every third base, ten seeds from a read voting for
    places, at least three votes, seeds seen more than 24 times ignored, indels from the shift between the seeds on either side, SAM out.
 
 **Not planned**: spliced alignment (`subjunc`) and junction discovery, single-cell counting (`cellCounts`), `exactSNP` (the variant caller of
 2.9 does that work with another model), the SV and long-indel assembly of Subread, NECAT's grid and scale for large genomes, and polishing.
+
+### 2.11 Pan-genome-wide association, after Scoary (asked on 29 November 2026)
+
+The owner asked to take https://github.com/AdmiralenOla/Scoary as a reference and to build it into the program. **Licence: GPL, version 3**, so it is
+rebuilt from its README and its paper (Brynildsrud et al., *Genome Biology* 2016, 17:238) only; no source was read and Scoary was not run.
+
+1. **Genes against traits: built, 30 November 2026** (`docs/PANGWAS.md`, `helixloom pangwas`, `src/seq/pangwas/`): Roary's gene table and a trait
+   table, Fisher's exact test with Bonferroni and Benjamini-Hochberg, pairwise comparisons on a tree (given, or UPGMA of the genes), permutations,
+   collapsing of genes that are in the same isolates, the filters and result columns of Scoary's README. The pair count agrees with every way of
+   taking pairs on 3,000 random trees. The code was broken on purpose in 106 places and the 105 that remain were all caught (one branch that did nothing
+   was removed). An independent reading found seven faults, all fixed, the worst two in the filters: chance genes passed the permutation test 1.4 to
+   1.9 times as often as the cut-off said, and `EPW` passed genes whose pairs point neither way. One row of the paper's Table 1 cannot come from its
+   own description (`docs/PANGWAS.md`). **Never run on real data.**
+2. **Not planned until asked**: a pan-genome builder (the gene table comes from Roary or Panaroo), a window with the results and the tree, reading VCF.
 
 ### 2.4 Trust
 * ★ **A benchmark page (M).** For every analysis, say how it was checked and how accurate it is (the golden tests already

@@ -3,7 +3,7 @@
 //! the reads of RNA are voted and turned round like any others.
 
 use crate::pipeline::steps::read_fasta;
-use crate::seq::fastq::parse_fastq;
+use crate::seq::fastq::{parse_fastq, FastqRead};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Read {
@@ -23,14 +23,22 @@ fn first_word(header: &str) -> String {
 
 /// The reads of the files of `spec` (FASTA or FASTQ, not compressed, joined with commas), bases in capitals.
 pub fn load(spec: &str) -> Result<Vec<Read>, String> {
+    let paths: Vec<&str> = spec.split(',').filter(|p| !p.is_empty()).collect();
+    load_files(&paths)
+}
+
+/// The reads of the files, each named whole: a name may hold a comma.
+pub fn load_files(paths: &[impl AsRef<str>]) -> Result<Vec<Read>, String> {
     let mut out = Vec::new();
-    for path in spec.split(',').filter(|p| !p.is_empty()) {
+    for path in paths {
+        let path = path.as_ref();
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))?;
         out.extend(from_text(&text).map_err(|e| format!("{path}: {e}"))?);
     }
     if out.is_empty() {
-        return Err(format!("{spec} holds no sequences."));
+        let named: Vec<&str> = paths.iter().map(AsRef::as_ref).collect();
+        return Err(format!("{} holds no sequences.", named.join(", ")));
     }
     Ok(out)
 }
@@ -45,6 +53,15 @@ fn dna(seq: Vec<u8>) -> Vec<u8> {
         .collect()
 }
 
+/// A record of a FASTQ file as the tools here take it.
+pub fn from_fastq(r: FastqRead) -> Read {
+    Read {
+        name: first_word(&r.name),
+        seq: dna(r.seq),
+        qual: r.qual,
+    }
+}
+
 /// The reads of one text: FASTA when it begins with `>`, FASTQ when it begins with `@`.
 pub fn from_text(text: &str) -> Result<Vec<Read>, String> {
     match text.trim_start().chars().next() {
@@ -56,14 +73,7 @@ pub fn from_text(text: &str) -> Result<Vec<Read>, String> {
                 qual: Vec::new(),
             })
             .collect()),
-        Some('@') => Ok(parse_fastq(text)?
-            .into_iter()
-            .map(|r| Read {
-                name: first_word(&r.name),
-                seq: dna(r.seq),
-                qual: r.qual,
-            })
-            .collect()),
+        Some('@') => Ok(parse_fastq(text)?.into_iter().map(from_fastq).collect()),
         _ => Err("it is neither FASTA nor FASTQ: it should begin with > or @.".into()),
     }
 }

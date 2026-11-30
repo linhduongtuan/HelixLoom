@@ -29,6 +29,7 @@ holds the checksum of the file that the step read, so changing the long reads ma
 | `assemble` | reads | gfa | `ks=auto` (or `21,33,55`), `cov-cutoff=auto` (or `off`, a number), `min-qual=10` | `helixloom dbg` (`docs/DEBRUIJN.md`) |
 | `hybrid` | gfa | sequences | `long=PATH` (required), `mode=normal` (`conservative`, `bold`), `min-quality=auto`, `single-depth=auto`, `overlap=0` | `helixloom hybrid` (`docs/HYBRID.md`) |
 | `flye` | reads | sequences | `mode=nano-raw` (`nano-corr`, `nano-hq`), `genome-size=auto` (or `5m`, `60k`) | **the installed Flye** |
+| `longasm` | reads | sequences | `genome-size=auto` (or `5m`, `60k`), `corrected=no` (`yes`) | `helixloom longasm` (`docs/ASSEMBLY.md`) |
 | `concatemer` | sequences | sequences | `min-identity=95`, `min-unit=200` | `seq::circular::find_concatemer` |
 | `circularize` | sequences | sequences | `min-overlap=30`, `min-identity=95` | `seq::circular::end_overlap` |
 | `rotate` | sequences | sequences | `genes=PATH` (required) | `seq::hybrid::rotate` (`docs/HYBRID.md`) |
@@ -42,6 +43,11 @@ gives (`flye --nano-raw reads.fastq --out-dir flye-out --threads N [--genome-siz
 marks circular getting `circular=true`; `medaka_consensus -i READS -d draft.fasta -o medaka-out -t N`, then `consensus.fasta`), and the glue is tried on
 stand-in programs that write the files the real ones write. Canu is not wrapped: a Canu assembly can be the input of a pipeline that starts at
 `input: sequences`.
+
+**`longasm` can stand where `flye` stands**, with nothing to install: change the line `step flye` of a pipeline file to `step longasm`. It corrects the
+reads (unless `corrected=yes`), assembles them and joins the contigs with the uncorrected reads, and says `circular=true` after a circle. It is for
+plasmids and small genomes, **is not Flye** and gives other answers: its contigs are not polished and come out a little short (`docs/ASSEMBLY.md`),
+so keep `medaka` after it where Medaka is installed.
 
 `concatemer` cuts a contig that is several head-to-tail copies of one sequence to the first of its equal parts. It tries 10 copies down to 2 and takes the
 most for which each other part maps to the first (the program's mapper) over 90 % of its length, at least 95 % alike (the mapper's estimate of the
