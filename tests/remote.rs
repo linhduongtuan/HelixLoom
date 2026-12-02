@@ -471,6 +471,20 @@ fn job_processes(folder: &Folder) -> usize {
         .count()
 }
 
+/// Wait for the one process of the job that runs: a job is shown as running a moment before its process is started.
+#[cfg(unix)]
+fn wait_for_the_job_process(folder: &Folder, end: Instant) {
+    loop {
+        let found = job_processes(folder);
+        if found > 0 {
+            assert_eq!(found, 1, "one process runs the job");
+            return;
+        }
+        assert!(Instant::now() < end, "the job's process never started");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn a_running_job_is_stopped_when_asked_and_its_process_ends() {
@@ -484,7 +498,7 @@ fn a_running_job_is_stopped_when_asked_and_its_process_ends() {
         assert!(Instant::now() < end, "the job never started");
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert_eq!(job_processes(&folder), 1, "one process runs the job");
+    wait_for_the_job_process(&folder, end);
 
     assert_eq!(
         call(at, "DELETE", &format!("/v1/jobs/{id}"), Some(TOKEN), b"").0,
@@ -534,7 +548,7 @@ fn a_job_ends_by_itself_when_its_server_is_gone() {
         assert!(Instant::now() < end, "the job never started");
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert_eq!(job_processes(&folder), 1);
+    wait_for_the_job_process(&folder, end);
     // the server stops without a word, as when it crashes or is stopped with Ctrl-C
     server.child.kill().expect("the server is stopped");
     server.child.wait().expect("the server is gone");

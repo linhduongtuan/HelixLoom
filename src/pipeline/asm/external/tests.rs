@@ -1,5 +1,8 @@
 use super::*;
+// only the tests on stand-in programs use these, and those are shell scripts
+#[cfg(unix)]
 use crate::pipeline::asm::tests::{fastq_reads, folder};
+#[cfg(unix)]
 use crate::seq::debruijn::sim::random;
 
 #[cfg(unix)]
@@ -11,6 +14,7 @@ fn script(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
     path
 }
 
+#[cfg(unix)]
 fn flye_stand_in(dir: &Path) -> std::path::PathBuf {
     script(
         dir,
