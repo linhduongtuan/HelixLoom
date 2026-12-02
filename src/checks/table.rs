@@ -258,6 +258,64 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         group: ALIGNMENT,
+        analysis: "Filtering long reads by length and quality (after Filtlong)",
+        standard: Standard::Known,
+        against: "Hand-made reads with each threshold at its limit; the README's own numbers (a read all of Q10 has the quality 90, a read of 5 kbp scores 50, a mean quality score of 60 with half the window quality scores 30); the keeping by a target and by a percentage checked against plain loops with whole-number sums on 3,000 random cases; trimming and splitting checked against a base-by-base reading on 4,000 random reads; the bases a reference covers checked against a search of every window; reads cut from assemblies on either strand; and simulated reads with a stated error rate, some with other sequence in the middle.",
+        result: "On 3,000 simulated reads of 8.4 % mean error, keeping the best half of the bases by the score cut the mean error of what was kept to 5.5 % and raised the length N50 from 17.5 to 21.2 kb (5.0 % with a mean quality weight of 10); with the genome as the reference, --trim and --split 500 cut each of the 401 reads that carried 1,500 bases of other sequence in two, and none of them was among the best half. Every threshold keeps a read at its limit and drops it just past it, a read of one Phred score has exactly that quality, and a target or a percentage never keeps or throws out more than it says.",
+        limits: "Never run on real reads and never compared with Filtlong (GPL: only its README was read, and it gives no formulas, so the length score, the scaling of the mean quality, the combination into a score, the rule for the percentage, ties, the 3 sightings a short-read 16-mer needs and counting both strands are this program's own). FASTQ of four lines, Phred+33; compressed input only through the standard input (copied to a temporary file); no paired reads. A short-read reference is held as a table of 16-mers (ten to twenty bytes each). Of 142 deliberate breakages 135 were caught (7 only after tests were added), 3 cannot be seen (a fallback for 32-bit machines, a window equal to the read, either choice of the canonical k-mer) and 4 were lines that did nothing and were removed.",
+        tests: &[
+            (
+                "src/seq/filtlong/tests.rs",
+                "the_best_reads_are_kept_up_to_the_target_and_written_in_the_order_of_the_input",
+            ),
+            (
+                "src/seq/filtlong/tests.rs",
+                "keep_percent_throws_out_the_worst_so_long_as_no_more_than_the_rest_goes",
+            ),
+            (
+                "src/seq/filtlong/tests.rs",
+                "how_many_to_keep_agrees_with_plain_loops_on_many_cases",
+            ),
+            (
+                "src/seq/filtlong/tests.rs",
+                "the_weights_decide_between_a_long_read_and_a_good_one",
+            ),
+            (
+                "src/seq/filtlong/tests.rs",
+                "trim_cuts_the_ends_the_reference_does_not_support_and_names_the_piece_by_its_range",
+            ),
+            (
+                "src/seq/filtlong/tests.rs",
+                "the_thresholds_judge_the_pieces_so_a_read_with_a_hole_in_it_is_not_lost_with_the_hole",
+            ),
+            (
+                "src/seq/filtlong/pieces/tests.rs",
+                "the_pieces_agree_with_a_plain_reading_on_many_random_reads",
+            ),
+            (
+                "src/seq/filtlong/kmers/tests.rs",
+                "the_covered_bases_agree_with_a_plain_search_of_every_window_on_many_reads",
+            ),
+            (
+                "src/seq/filtlong/score/tests.rs",
+                "a_read_of_5_kbp_scores_50_and_longer_reads_score_more_but_never_100",
+            ),
+            (
+                "src/seq/filtlong/quality/tests.rs",
+                "a_read_all_of_q10_has_the_quality_90_as_the_readme_says",
+            ),
+            (
+                "src/seq/filtlong/records/tests.rs",
+                "fastq_records_keep_header_bases_and_qualities_as_written",
+            ),
+            (
+                "src/seq/filtlong/cli/tests.rs",
+                "every_option_is_read",
+            ),
+        ],
+    },
+    Check {
+        group: ALIGNMENT,
         analysis: "Counting reads over genes (after featureCounts)",
         standard: Standard::Known,
         against: "Annotations and alignments made by hand, with each overlap at its first and last base and each rule at its exact limit; reads simulated inside three genes of a random sequence and mapped by the program's mapper.",

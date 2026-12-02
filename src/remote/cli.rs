@@ -37,6 +37,7 @@ HelixLoom workstation server
   helixloom correct READS...       correct long noisy reads with the reads that overlap them, after NECAT: FASTA out (`correct --help`)
   helixloom longasm READS...       assemble corrected long reads and join the contigs with the raw reads, after NECAT (`longasm --help`)
   helixloom subalign REF READS...  align short reads by seed-and-vote, after Subread: SAM out (`subalign --help`)
+  helixloom filtlong READS         filter long reads by length and quality, after Filtlong: the best up to a target, FASTQ out (`filtlong --help`)
   helixloom pangwas -g G -t T      the genes that go with traits, from a gene presence/absence table, after Scoary (`pangwas --help`)
   helixloom dbg READS...           assemble short reads with a de Bruijn graph in the manner of SPAdes: contigs as FASTA, the graph as GFA (`dbg --help`)
   helixloom hybrid GRAPH.gfa LONG  join a short-read assembly graph with long reads in the manner of Unicycler (bridges, circles, start gene; `hybrid --help`)
@@ -797,6 +798,7 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         "correct" | "necat" => crate::seq::correct::cli::run(rest),
         "pangwas" | "scoary" => crate::seq::pangwas::cli::run(rest),
         "subalign" | "subread-align" => crate::seq::subalign::cli::run(rest),
+        "filtlong" => crate::seq::filtlong::cli::run(rest),
         "longasm" => crate::seq::longasm::cli::run(rest),
         "dbg" | "debruijn" | "spades" => crate::seq::debruijn::cli::run(rest),
         "hybrid" | "unicycler" => crate::seq::hybrid::cli::run(rest),

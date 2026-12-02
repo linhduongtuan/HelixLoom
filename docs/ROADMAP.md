@@ -789,6 +789,26 @@ rebuilt from its README and its paper (Brynildsrud et al., *Genome Biology* 2016
    own description (`docs/PANGWAS.md`). **Never run on real data.**
 2. **Not planned until asked**: a pan-genome builder (the gene table comes from Roary or Panaroo), a window with the results and the tree, reading VCF.
 
+### 2.12 Filtering long reads, after Filtlong (asked on 2 December 2026)
+
+The owner asked to take https://github.com/rrwick/Filtlong.git as a reference and to build it into the program. **Licence: GPL, version 3**, so it is
+rebuilt from its README only (read in full); no source was read and Filtlong was not run. The README gives the steps and some numbers but **not the
+formulas** of its scores, so those are this program's own.
+
+1. **Filtering by length and quality: built, 2 December 2026** (`docs/FILTLONG.md`, `helixloom filtlong`, `src/seq/filtlong/`): each read gets a mean
+   and a window quality (from its Phred scores, or from which of its bases lie in a 16-mer of an assembly or of short reads), is dropped by
+   thresholds on length and quality, scored from its length, mean quality and window quality with weights, and the best are kept up to a target of
+   bases or a percentage; with a reference, `--trim` and `--split` cut a read where the reference does not support it and the pieces are judged.
+   The reads are read twice and not held (gigabases are no trouble; a short-read reference is held as a table of 16-mers). On 3,000 simulated reads
+   of 8.4 % mean error, the best half of the bases by the score had a mean error of 5.5 % and a longer N50, and with the genome as the reference
+   each of the 401 reads with other sequence in the middle was cut in two. The code was broken on purpose in 142 places and 135 were caught (7 only
+   after tests were added; 3 cannot be seen and 4 did nothing and were removed). Three independent readings of the first version found some thirty
+   smaller faults and none in the scoring; all were dealt with, and two checks use a plain model (the keeping, the cutting). **Never run on real reads
+   or compared with Filtlong.**
+2. **Not planned until asked**: a pipeline step (the `filter` step of the pipelines is the multiplex-MinION selection), compressed input read
+   directly (it comes through the standard input now), paired short reads as fragments, and Filtlong's own numbers (the README's example runs on a
+   1.3 Gbp set were not repeated).
+
 ### 2.4 Trust
 * ★ **A benchmark page (M).** For every analysis, say how it was checked and how accurate it is (the golden tests already
   compare Tm, PCR, tree building, DSSP, ABIF reading and the calculators with the reference programs; show that to the user).

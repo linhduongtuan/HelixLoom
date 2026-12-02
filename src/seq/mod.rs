@@ -21,6 +21,7 @@ pub mod enzymes;
 pub mod estimate;
 pub mod fastq;
 pub mod features;
+pub mod filtlong;
 pub mod findmm;
 pub mod fold;
 pub mod gfa;
