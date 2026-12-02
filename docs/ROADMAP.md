@@ -761,8 +761,16 @@ what exists and its rules are written down exactly, so it is first.
    reading found six faults, among them **two ways the graph cleaning silently dropped sequence at repeats**; five are fixed, and one limit remains (a
    read that goes round a plasmid twice becomes the contig; the pipeline's `concatemer` step cuts it). **Never run on real
    reads or compared with NECAT** (whose supplementary numbers were not read); small genomes only.
-4. **A short-read aligner after seed-and-vote** (planned, M to L): 16-base seeds indexed every third base, ten seeds from a read voting for
-   places, at least three votes, seeds seen more than 24 times ignored, indels from the shift between the seeds on either side, SAM out.
+4. **A short-read aligner after seed-and-vote: built, 2 December 2026** (`docs/SUBALIGN.md`, `helixloom subalign`, `src/seq/subalign/`): 16-base
+   stretches indexed at every third base (those seen more than 24 times left out), ten places of a read taken three times a base apart, voting
+   on both strands for where the read begins (at least three votes, places within `-I` bases one candidate), then **the whole read aligned with
+   affine gaps over the diagonals its subreads gave** (this program's way in place of the paper's gap-by-gap filling: it found two indels in a
+   read, left repeats alone, and clipped a tail that is not of the reference), the paper's mapping quality score divided by the number of equal
+   places, SAM with `NM` and `NH` (so `helixloom count` takes it). On simulated reads of 100 bases from a genome of a million bases, 99.97 % with
+   0.5 % errors were placed where they came from, 98.9 % with 2 %, 74 % with 5 % (a subread must match exactly); in a genome with copies
+   0.6 to 1.8 % of the reads called unique were elsewhere. The code was broken on purpose in 103 places and 97 were caught (20 only after
+   tests were added); five that remain are named in the document. Two independent readings of the first version found more than ten faults,
+   fixed by rewriting the filling-in. **Never run on real reads or compared with Subread**; no pairs, no junctions, no BAM, not for a large genome.
 
 **Not planned**: spliced alignment (`subjunc`) and junction discovery, single-cell counting (`cellCounts`), `exactSNP` (the variant caller of
 2.9 does that work with another model), the SV and long-indel assembly of Subread, NECAT's grid and scale for large genomes, and polishing.

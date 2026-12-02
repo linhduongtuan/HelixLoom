@@ -208,6 +208,56 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         group: ALIGNMENT,
+        analysis: "Aligning short reads by seed-and-vote (after Subread)",
+        standard: Standard::Known,
+        against: "Random genomes with planted answers: reads cut from them on either strand with substitutions, insertions and deletions; references made by hand with a run of one base, a repeat of two, two copies that differ by a few bases, copies in their hundreds, a letter N, and a read that runs past the end; two copies of a stretch searched over every phase of the index for the rule that decides between them.",
+        result: "Of 6,000 reads of 100 bases from a random genome of a million bases, 99.97 % with 0.5 % errors were placed where they came from, 99.92 % with 1 %, 98.9 % with 2 % and 74 % with 5 %; reads of 150 and 250 bases, all. A perfect read across a run of one base or a repeat has no gap, one more unit in a repeat is one gap put at its left end, an insertion and a later deletion are both found, a tail that is not of the reference is clipped and not turned into an indel, and the place with more votes is taken, then the better score, then the fewer differences, then the bases covered. In a genome with copies, 0.6 to 1.8 % of the reads that came out with one place were not where they came from.",
+        limits: "Never run on real reads and never compared with Subread, BWA or Bowtie (Subread is under the GPL; none of its source was read, and the users' guide not at all). The alignment of the whole read with gaps, its scores, the clipping and the cut-off at 100 tied places are this program's; the paper fills in gaps differently. A subread must match exactly, so reads with many errors are lost (a quarter of 100-base reads at 5 %), short reads more than long. No pairs, no junctions, no BAM, an index held in memory, built again each run, so not for a human genome. Of 103 deliberate breakages 97 were caught, one line that changed nothing was simplified away, and five are not caught: two tie-breaks between equal alignments, two that change nothing and the size of the cap on tied places.",
+        tests: &[
+            (
+                "src/seq/subalign/tests.rs",
+                "nearly_every_read_with_few_errors_is_mapped_to_where_it_came_from",
+            ),
+            (
+                "src/seq/subalign/tests.rs",
+                "an_exact_read_across_a_short_repeat_has_no_gap",
+            ),
+            (
+                "src/seq/subalign/tests.rs",
+                "a_read_with_an_insertion_and_later_a_deletion_has_both",
+            ),
+            (
+                "src/seq/subalign/tests.rs",
+                "a_tail_that_is_not_of_the_reference_is_clipped_and_no_gap_is_made_for_it",
+            ),
+            (
+                "src/seq/subalign/tests.rs",
+                "the_place_with_more_votes_is_taken_though_another_scores_a_little_better",
+            ),
+            (
+                "src/seq/subalign/tests.rs",
+                "of_places_that_tie_the_one_the_subreads_cover_more_of_is_taken",
+            ),
+            (
+                "src/seq/subalign/tests.rs",
+                "a_hundred_and_fifty_copies_are_a_hundred_and_fifty_places",
+            ),
+            (
+                "src/seq/subalign/vote/tests.rs",
+                "every_place_of_an_exact_read_votes_for_where_it_came_from",
+            ),
+            (
+                "src/seq/subalign/index/tests.rs",
+                "every_third_stretch_of_each_target_is_indexed_and_found_again",
+            ),
+            (
+                "src/seq/subalign/fill/tests.rs",
+                "the_score_is_that_of_the_papers_formula",
+            ),
+        ],
+    },
+    Check {
+        group: ALIGNMENT,
         analysis: "Counting reads over genes (after featureCounts)",
         standard: Standard::Known,
         against: "Annotations and alignments made by hand, with each overlap at its first and last base and each rule at its exact limit; reads simulated inside three genes of a random sequence and mapped by the program's mapper.",

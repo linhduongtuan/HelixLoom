@@ -56,6 +56,7 @@ pub mod scf;
 pub mod secstruct;
 pub mod silent;
 pub mod sitesearch;
+pub mod subalign;
 pub mod textmap;
 pub mod translation;
 pub mod tree;
