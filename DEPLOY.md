@@ -157,12 +157,13 @@ never see it). A token shorter than 32 characters is refused.
 | --- | --- |
 | `--listen ADDRESS` | where to listen; default `127.0.0.1:7878`, this computer only (see step 2) |
 | `--token-file FILE` | the file that holds the token (or set `HELIXLOOM_TOKEN`) |
-| `--data-dir DIR` | where jobs and results are kept (`jobs`), and the answers of the steps of pipeline files (`flow-cache`, which the server never empties: `helixloom pipeline clear-cache DIR/flow-cache` does); default `./helixloom-data` |
+| `--data-dir DIR` | where jobs and results are kept (`jobs`), and the answers of the steps of pipeline files (`flow-cache`, which the server keeps to a size only if it is given `--flow-cache-size`; `helixloom pipeline clear-cache DIR/flow-cache` empties it, `prune-cache` keeps it to a size by hand); default `./helixloom-data` |
 | `--gpus auto`, `none`, or a list | which GPUs to hand out: `auto` asks `nvidia-smi`; `0,1,3` or `0-3` names them |
 | `--cpu-jobs N` | jobs that need no GPU at once; default 2. A job may itself use many cores: choose with that in mind |
 | `--max-upload-mb N` | the biggest request accepted; default 512 |
 | `--keep-days N` | days a finished job's result is kept; default 7 |
 | `--job-hours N` | hours one job may run before it is stopped; default 24 |
+| `--flow-cache-size SIZE` | keep the answers of pipeline-file steps (`flow-cache` in `--data-dir`) to `SIZE` (`500m`, `5g`; a thousand to the kilo): when a pipeline-file job is over, the answers least lately used go until the rest fit; default no limit |
 | `--fold-command "PROGRAM words"` | a program that folds a protein on a GPU (step 5) |
 | `--fold-gpus N` | how many GPUs one folding job is given; default 1. Raise it only if your folding program uses several GPUs (it is shown all of them) |
 | `--name NAME` | the name your computers see; default the workstation's own |

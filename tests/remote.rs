@@ -1335,3 +1335,55 @@ fn a_pipeline_run_from_the_command_line_goes_to_the_workstation_and_gives_the_tr
     assert_eq!(code, 1, "{out}{err}");
     assert!(!nothing.exists() && !err.contains("another-token"), "{err}");
 }
+
+#[test]
+fn a_workstation_keeps_the_answers_of_pipeline_files_to_the_size_it_was_given() {
+    let token_folder = Folder::new("flowsize-token");
+    let token = token_folder.file("token.txt", TOKEN);
+    let token_path = token.to_str().unwrap().to_string();
+    let loci = token_folder.join("loci");
+    std::fs::create_dir_all(&loci).expect("a folder");
+    for k in 1..=3 {
+        token_folder.file(&format!("loci/gene{k}.fasta"), &locus(k));
+    }
+    let (code, example, _) = run(&["pipeline", "example"]);
+    assert_eq!(code, 0);
+    let pipeline = token_folder.file("p.txt", &example);
+    let (pipeline, loci) = (pipeline.to_str().unwrap(), loci.to_str().unwrap());
+    // a size nothing fits in: nothing is kept, so a run sent again does all its steps again; a roomy one keeps them all
+    for (size, kept) in [("1", false), ("1g", true)] {
+        let folder = Folder::new("flowsize");
+        let server = start(&folder, &token, &["--flow-cache-size", size]);
+        let go = || {
+            run(&[
+                "pipeline",
+                "run",
+                pipeline,
+                loci,
+                "--server",
+                &server.address,
+                "--token-file",
+                &token_path,
+            ])
+        };
+        for round in 0..2 {
+            let (code, out, err) = go();
+            assert_eq!(code, 0, "{out}{err}");
+            let answers = std::fs::read_dir(folder.join("data/flow-cache"))
+                .map(|d| {
+                    d.flatten()
+                        .filter(|e| e.path().extension().is_some_and(|x| x == "value"))
+                        .count()
+                })
+                .unwrap_or(0);
+            // the cache was kept to its size before the report came back
+            assert_eq!(answers > 0, kept, "{size}: {answers} answers kept\n{out}");
+            let said = if round == 1 && kept {
+                "0 steps run, 4 found in the cache"
+            } else {
+                "4 steps run, 0 found in the cache"
+            };
+            assert!(out.contains(said), "{size}, run {round}: {out}");
+        }
+    }
+}

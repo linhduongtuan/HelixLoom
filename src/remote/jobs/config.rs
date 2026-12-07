@@ -23,6 +23,9 @@ pub struct Config {
     pub keep: Duration,
     /// How long one job may run.
     pub job_limit: Duration,
+    /// The most bytes the answers of pipeline-file steps may take on this server (`flow-cache` in the data folder), if it is to be kept to a size:
+    /// when a pipeline-file job is over, the answers least lately used go until the rest fit.
+    pub flow_cache_size: Option<u64>,
     /// The most jobs waiting at once.
     pub max_queued: usize,
     /// The most jobs kept in all, finished ones included, so that a client that never removes its jobs cannot fill the disk.
@@ -50,6 +53,7 @@ impl std::fmt::Debug for Config {
             .field("max_upload", &self.max_upload)
             .field("keep", &self.keep)
             .field("job_limit", &self.job_limit)
+            .field("flow_cache_size", &self.flow_cache_size)
             .field("max_queued", &self.max_queued)
             .field("max_kept", &self.max_kept)
             .field("fold_command", &self.fold_command)
@@ -72,6 +76,7 @@ impl Config {
             max_upload: 512 << 20,
             keep: Duration::from_secs(7 * 24 * 3600),
             job_limit: Duration::from_secs(24 * 3600),
+            flow_cache_size: None,
             max_queued: 1000,
             max_kept: 2000,
             fold_command: None,

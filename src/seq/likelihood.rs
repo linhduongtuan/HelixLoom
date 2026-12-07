@@ -10,6 +10,7 @@ use super::par::par_map;
 use super::tree::{msa_distances, neighbor_joining, DistanceModel, Node};
 use std::collections::{BTreeMap, HashMap};
 
+pub mod ancestral;
 pub mod bayes;
 #[cfg(all(feature = "gpu", not(target_arch = "wasm32")))]
 pub mod check;
@@ -704,6 +705,29 @@ pub fn fit_models(msa: &Msa, topology: &Node) -> Result<Vec<Fit>, String> {
         let mut copy = tree.clone();
         fit(kind, &mut copy, &sites)
     }))
+}
+
+/// The best model for a tree given from outside, by BIC: its branch lengths and kappa are fitted for each model, its shape is kept.
+/// The tips are matched to the alignment's names, each once; a root of two branches is taken out first. The tree comes back drawn
+/// from its first inner node, with the fitted lengths.
+pub fn fit_tree(msa: &Msa, topology: &Node) -> Result<(Node, Fit), String> {
+    if msa.rows.len() < 3 {
+        return Err("A likelihood needs at least three sequences.".into());
+    }
+    let free = ancestral::unrooted(topology)?;
+    if !ancestral::each_once(&free, &msa.names) {
+        return Err("The tree's tips are not the alignment's sequences, each once.".into());
+    }
+    let sites = sites(msa).ok_or("No column of the alignment holds a base.")?;
+    let tree = Tree::from_node(&free, &msa.names).ok_or("The tree could not be read.")?;
+    let (best, fitted) = par_map(&Kind::ALL, |&kind| {
+        let mut copy = tree.clone();
+        (fit(kind, &mut copy, &sites), copy)
+    })
+    .into_iter()
+    .min_by(|a, b| a.0.bic.total_cmp(&b.0.bic))
+    .ok_or("No model could be fitted.")?;
+    Ok((fitted.to_node(&msa.names), best))
 }
 
 pub struct MlResult {

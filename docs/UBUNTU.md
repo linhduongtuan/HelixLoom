@@ -176,7 +176,7 @@ sudo systemctl restart helixloom-server
 
 Waiting jobs and finished results are kept across a restart; a job that was running at that moment is marked as failed (run it
 again). Everything the server keeps is in `/var/lib/helixloom/data` (jobs and results for 7 days, and the answers of pipeline
-files in `flow-cache`, which keeps growing until `helixloom pipeline prune-cache /var/lib/helixloom/data/flow-cache --max-size 5g` is run on it): copy that folder to back it up. To remove the server:
+files in `flow-cache`, which keeps growing unless the server is started with `--flow-cache-size 5g` (it then keeps it to that size by itself), or `helixloom pipeline prune-cache /var/lib/helixloom/data/flow-cache --max-size 5g` is run on it): copy that folder to back it up. To remove the server:
 `sudo systemctl disable --now helixloom-server`, delete `/etc/systemd/system/helixloom-server.service`, `/etc/systemd/system/helixloom-server.service.d`,
 `/opt/helixloom`, `/etc/helixloom` and `/var/lib/helixloom`, then `sudo userdel helixloom`.
 

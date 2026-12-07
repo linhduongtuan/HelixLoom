@@ -604,3 +604,71 @@ fn a_folder_that_was_already_there_keeps_its_permissions_and_new_ones_are_closed
     let id = shared.submit(Kind::Align, "x", b"x", 0).expect("queued");
     assert_eq!(mode(&shared.job_dir(&id)), 0o700);
 }
+
+#[test]
+fn a_pipeline_file_job_that_is_over_leaves_the_cache_kept_to_the_size_the_server_was_given() {
+    use crate::pipeline::flow::Value;
+    let job = |id: &str, kind: Kind| JobInfo {
+        id: id.into(),
+        kind,
+        label: "l".into(),
+        status: Status::Running,
+        created: 1,
+        started: 2,
+        finished: 0,
+        gpus: Vec::new(),
+        gpus_wanted: 0,
+        error: String::new(),
+    };
+    // three answers of one size, last used 3, 2 and 1 days ago
+    // a server is given no limit unless it is asked for one
+    assert_eq!(config(Path::new("x")).flow_cache_size, None);
+    let filled = |label: &str, room: Option<u64>| {
+        let dir = work_folder(label).expect("a folder");
+        let mut c = config(&dir);
+        c.flow_cache_size = room;
+        let cache = Cache::open(&dir.join(FLOW_CACHE)).expect("a cache");
+        for (key, days) in [("k0", 3u64), ("k1", 2), ("k2", 1)] {
+            cache
+                .put(key, &Value::Tree("((a:1,b:1):1,c:1);".into()), "n")
+                .expect("an answer");
+            File::options()
+                .write(true)
+                .open(dir.join(FLOW_CACHE).join(format!("{key}.value")))
+                .and_then(|f| {
+                    f.set_modified(SystemTime::now() - Duration::from_secs(days * 86_400))
+                })
+                .expect("a time");
+        }
+        let size = std::fs::metadata(dir.join(FLOW_CACHE).join("k0.value"))
+            .unwrap()
+            .len();
+        let shared = Shared::open(c, false).expect("a store");
+        shared.replace_for_tests(job("j1-1", Kind::Flow));
+        shared.replace_for_tests(job("j1-2", Kind::PhyloCnn));
+        (shared, dir, size)
+    };
+    let left = |dir: &Path| {
+        ["k0", "k1", "k2"]
+            .into_iter()
+            .filter(|k| dir.join(FLOW_CACHE).join(format!("{k}.value")).exists())
+            .collect::<Vec<_>>()
+    };
+    // room for two: the answer least lately used goes, and only for a pipeline-file job
+    let (_, _, size) = filled("jobs-flowcache", None);
+    let (shared, dir2, _) = filled("jobs-flowcache2", Some(2 * size + size / 2));
+    shared.keep_flow_cache("j1-1");
+    assert_eq!(left(&dir2), ["k1", "k2"]);
+    // a job of another kind, one that is not in the table, and a server with no size: the cache is left as it is
+    let (shared, dir3, _) = filled("jobs-flowcache3", Some(1));
+    shared.keep_flow_cache("j1-2");
+    shared.keep_flow_cache("j9-9");
+    assert_eq!(left(&dir3), ["k0", "k1", "k2"]);
+    let (shared, dir4, _) = filled("jobs-flowcache4", None);
+    shared.keep_flow_cache("j1-1");
+    assert_eq!(left(&dir4), ["k0", "k1", "k2"]);
+    // a size that nothing fits in forgets everything, and the job still goes on to be over
+    let (shared, dir5, _) = filled("jobs-flowcache5", Some(1));
+    shared.keep_flow_cache("j1-1");
+    assert!(left(&dir5).is_empty());
+}
