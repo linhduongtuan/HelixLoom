@@ -438,6 +438,11 @@ impl Remote {
     pub fn status(&self) -> Result<ServerStatus, String> {
         block_on(self.status_async())
     }
+
+    /// Send a job, wait until it is over and give its result (`pipeline run --server` waits so).
+    pub fn run(&self, request: &Request, label: &str) -> Result<Response, String> {
+        block_on(self.run_async(request, label))
+    }
 }
 
 /// The rest of the blocking calls, for the tests that stand in for a program.
@@ -461,10 +466,6 @@ impl Remote {
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
         block_on(self.delete_async(id))
-    }
-
-    pub fn run(&self, request: &Request, label: &str) -> Result<Response, String> {
-        block_on(self.run_async(request, label))
     }
 }
 

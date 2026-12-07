@@ -1025,3 +1025,20 @@ fn files_packed_with_gzip_are_read_by_the_name_under_the_gz_and_a_plain_twin_win
     let why = read_folder(&f.0, Kind::Sequences).unwrap_err();
     assert!(why.contains("c.fasta.gz"), "{why}");
 }
+
+#[test]
+fn a_step_reads_a_file_of_this_computer_only_when_a_setting_names_one() {
+    use crate::pipeline::asm::AsmStep;
+    let rotate = |genes: &str| {
+        Step::Asm(AsmStep::Rotate {
+            genes: genes.into(),
+        })
+    };
+    // a step just added, with its setting not yet filled in, names nothing
+    assert!(rotate("genes.fa").reads_a_file());
+    assert!(!rotate("").reads_a_file());
+    assert!(Pipeline::loci_to_species()
+        .steps
+        .iter()
+        .all(|step| !step.reads_a_file()));
+}

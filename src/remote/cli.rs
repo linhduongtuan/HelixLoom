@@ -239,7 +239,15 @@ fn read_flags(args: &[String]) -> Result<Typed, String> {
 
 /// The token: from the file named by `--token-file`, else from the environment (`env`).
 fn token_for(typed: &Typed, env: impl Fn(&str) -> Option<String>) -> Result<String, String> {
-    match &typed.token_file {
+    token_from(typed.token_file.as_deref(), env)
+}
+
+/// The token of the file `file`, or else the one in `HELIXLOOM_TOKEN` (read through `env`).
+pub fn token_from(
+    file: Option<&Path>,
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<String, String> {
+    match file {
         Some(path) => read_token_file(path),
         None => env("HELIXLOOM_TOKEN").map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).ok_or(
             "There is no token. Make one with `helixloom token > token.txt`, then use --token-file token.txt (or set HELIXLOOM_TOKEN)."

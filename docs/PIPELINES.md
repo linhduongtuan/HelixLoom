@@ -59,8 +59,8 @@ Each is the library of a command of the program, with the command's defaults.
   step, so the run exits with 1 and no report is written for that file.
 * A setting that cannot work (`max-length` below `min-length`, `min-nread=0`, and so on) is refused when the pipeline file is read, before
   anything runs. `filtlong` **fails** a file of which it keeps no read, instead of handing an empty one on.
-* A pipeline with a step that reads a file named in its settings (`ref=`, `reads=`) **runs on this computer only**: a workstation refuses it,
-  because it would look for that name on its own disk.
+* A pipeline with a step that reads a file named in its settings (`ref=`, `reads=`, `genes=`, `long=`) **runs on this computer only**: a workstation
+  refuses it, because it would look for that name on its own disk (and `--server` refuses it before anything is sent).
 
 ### The cache, and resuming
 
@@ -101,6 +101,7 @@ one of the accepted endings are not read, and not mentioned.
 helixloom pipeline example > loci.txt          # a pipeline file to start from (`example unaligned` aligns first)
 helixloom pipeline check loci.txt              # what it does, and that its steps fit
 helixloom pipeline run loci.txt ./loci --cache ./cache --out species.tre --out-dir ./gene-trees
+helixloom pipeline run loci.txt ./loci --server workstation.local:7878 --token-file token.txt --out species.tre   # on the workstation (below)
 helixloom pipeline clear-cache ./cache
 helixloom pipeline export loci.txt ./loci --out-dir ./workflow   # a Snakefile and a main.nf for the same pipeline (below)
 ```
@@ -225,6 +226,14 @@ more than 200 bootstrap replicates (the same limits as the other jobs; the bytes
 pipeline in one request (at most 20,000 files, 128 MiB of files, 5,000 sequences in a file, and the server's `--max-upload-mb`); the report that comes back is the
 same report a run here makes, and opens on the same page, saying it ran on the workstation. A job is in the Workstation page's list like any other, and its result can be
 fetched from there later.
+
+**From the command line:** `helixloom pipeline run PIPELINE INPUT --server HOST[:PORT] --token-file FILE [--out FILE] [--out-dir DIR]` reads the files here, sends them with the pipeline
+to the workstation (`helixloom serve`), waits until it is over, and writes what comes back as a run here does: the same lines, the same `--out` and `--out-dir`, the exit code 1 when a step failed, and a
+line that says **Ran on the workstation HOST:PORT**. The token is in the file of `--token-file`, or in `HELIXLOOM_TOKEN` (never on the command line, where other users' `ps` would show it), and is
+not written in any message. The address is `HOST` (port 7878) or `HOST:PORT`. It is refused, before anything is sent, with `--cache` (the workstation keeps its own answers: below) or `--crate` (a
+package names the programs that ran, and the workstation's are not known here), and for a pipeline with a step that reads a file named in its settings, and for a file whose name a message would change (spaces at its ends, a tab or a line break in it). A report that is about a file that was not sent (a name such as `../../x`) is not used, and nothing is written from it: the report is written under the names of the files, and a workstation is not trusted with them. If the connection drops while waiting, the job goes
+on there and its result is in the Workstation page's list. **Tried** with a server on this computer (`tests/remote.rs`: the same species tree as a run here, and the answers found in the cache on the second run);
+not across a network.
 
 **The answers are kept on the workstation, in its own folder** (`flow-cache`, beside `jobs` in the server's `--data-dir`): a request names no folder, so the cache folder chosen on this
 page is not used for a run there. A run sent again with one locus changed does only that locus's steps and the gathering; the cache is not emptied by the server's

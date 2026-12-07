@@ -10,7 +10,7 @@ use super::clean_line;
 use super::tasks::{number, MAX_RESIDUES, MAX_SEQUENCES, MAX_TREES};
 use super::wire::{meta, Container};
 use crate::pipeline::flow::{
-    self as engine, Cache, ItemReport, Kind, Pipeline, Report, Status, Step, StepReport, Value,
+    self as engine, Cache, ItemReport, Kind, Pipeline, Report, Status, StepReport, Value,
 };
 use std::collections::HashSet;
 use std::path::Path;
@@ -118,11 +118,7 @@ impl FlowJob {
             );
         }
         let pipeline = Pipeline::parse(text)?;
-        if let Some(step) = pipeline
-            .steps
-            .iter()
-            .find(|s| matches!(s, Step::Seq(seq) if seq.reads_a_file()))
-        {
+        if let Some(step) = pipeline.steps.iter().find(|s| s.reads_a_file()) {
             return Err(format!(
                 "The step {} reads a file named in its settings, and the workstation would look for that name on its own disk: run this pipeline on this computer.",
                 step.name()
@@ -294,6 +290,9 @@ impl FlowResult {
             let fields: Vec<&str> = row.split('\t').collect();
             match fields.as_slice() {
                 ["item", name, has_output] if stage == 0 => {
+                    // what a server says is shown and made into file names: no terminal escapes in it
+                    let name = clean_line(name);
+                    let name = name.as_str();
                     close(&mut open, &mut report);
                     if report.items.len() >= MAX_LOCI {
                         return Err(bad("there are too many files"));
@@ -303,7 +302,7 @@ impl FlowResult {
                         "1" => {
                             let (out_name, text) =
                                 outputs.next().ok_or_else(|| bad("an answer is missing"))?;
-                            if out_name != *name {
+                            if out_name != name {
                                 return Err(bad("the answers are not in the order of the files"));
                             }
                             Some(
@@ -314,7 +313,7 @@ impl FlowResult {
                         _ => return Err(bad("a file does not say whether it has an answer")),
                     };
                     open = Some(ItemReport {
-                        name: (*name).to_string(),
+                        name: name.to_string(),
                         steps: Vec::new(),
                         output,
                     });
@@ -333,14 +332,14 @@ impl FlowResult {
                     let status = match *word {
                         "ran" => Status::Ran,
                         "cached" => Status::Cached,
-                        "failed" => Status::Failed((*why).to_string()),
+                        "failed" => Status::Failed(clean_line(why)),
                         _ => return Err(bad("a step is neither run, found nor failed")),
                     };
                     let one = StepReport {
                         step: pipeline.steps[index].clone(),
                         status,
                         seconds,
-                        note: (*note).to_string(),
+                        note: clean_line(note),
                     };
                     match (stage, open.as_mut()) {
                         (0, Some(item)) if item.steps.len() < split => item.steps.push(one),
@@ -355,11 +354,11 @@ impl FlowResult {
                 }
                 ["left", name] if stage >= 1 && report.left_out.len() < MAX_LOCI => {
                     stage = 2;
-                    report.left_out.push((*name).to_string());
+                    report.left_out.push(clean_line(name));
                 }
                 ["warn", text] if stage >= 1 && report.warnings.len() < MAX_LOCI + 16 => {
                     stage = 2;
-                    report.warnings.push((*text).to_string());
+                    report.warnings.push(clean_line(text));
                 }
                 _ => return Err(bad("a row is not one that a report has there")),
             }

@@ -188,8 +188,7 @@ impl FlowPage {
     pub fn weight(&self) -> Weight {
         // a step that reads a file named in the pipeline can only run where that file is: the run is weighed as nothing, so that
         // the automatic choice keeps it here
-        let reads_files = |s: &Step| matches!(s, Step::Seq(seq) if seq.reads_a_file());
-        if self.pipeline.steps.iter().any(reads_files) {
+        if self.pipeline.steps.iter().any(Step::reads_a_file) {
             return Weight::default();
         }
         let (files, bytes) = self.size.unwrap_or_default();

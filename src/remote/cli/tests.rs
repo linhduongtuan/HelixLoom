@@ -120,6 +120,13 @@ fn the_token_may_come_from_the_environment_but_never_from_the_command_line() {
         .err()
         .expect("an error");
     assert!(why.contains("no token"), "{why}");
+    // a variable that is set but blank is no token either (`pipeline run --server` reads it the same way)
+    let blank = |k: &str| (k == "HELIXLOOM_TOKEN").then(|| " \t".to_string());
+    assert!(token_from(None, blank).unwrap_err().contains("no token"));
+    assert_eq!(
+        token_from(None, env).as_deref(),
+        Ok("a-token-from-the-environment")
+    );
 }
 
 #[test]

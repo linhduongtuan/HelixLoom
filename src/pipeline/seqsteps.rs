@@ -663,11 +663,6 @@ impl SeqStep {
         })
     }
 
-    /// Does the step read a file named in its settings? That name is one of the computer where the pipeline was written.
-    pub fn reads_a_file(&self) -> bool {
-        self.side().is_some()
-    }
-
     /// The file that the step reads for the input called `name`.
     pub fn side_file(&self, name: &str) -> Result<Option<PathBuf>, String> {
         let Some((setting, endings)) = self.side() else {

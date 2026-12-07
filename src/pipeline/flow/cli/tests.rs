@@ -223,6 +223,63 @@ fn pruning_the_cache_keeps_what_fits_and_what_was_used_lately() {
 }
 
 #[test]
+fn a_run_on_a_server_is_asked_for_in_words_that_fit_and_refused_where_it_cannot_be_done() {
+    let f = Folder::new();
+    f.loci(1);
+    f.write("token.txt", "a-token-of-more-than-sixteen-letters");
+    let (check, _) = say(&words("example plasmid-check"));
+    f.write("check.txt", &check);
+    let go = |pipeline: &str, rest: &str| {
+        let mut args = vec!["run".to_string(), f.path(pipeline), f.path("loci")];
+        args.extend(
+            rest.split_whitespace()
+                .map(|w| w.replace("TOKEN", &f.path("token.txt"))),
+        );
+        work(&args)
+    };
+    for (rest, said) in [
+        ("--server", "--server needs a value"),
+        (
+            "--server 127.0.0.1:1 --token-file",
+            "--token-file needs a value",
+        ),
+        (
+            "--token-file TOKEN",
+            "--token-file is for a run with --server",
+        ),
+        ("--server 127.0.0.1:1 --cache c", "--cache"),
+        ("--server 127.0.0.1:1 --crate c", "--crate"),
+    ] {
+        let why = go("p.txt", rest).unwrap_err();
+        assert!(why.contains(said), "{rest:?}: {why}");
+    }
+    // a step that reads a file named in its settings stays on this computer, whatever the server is
+    let why = go("check.txt", "--server 127.0.0.1:1 --token-file TOKEN").unwrap_err();
+    assert!(
+        why.contains("Step 2 (verify)") && why.contains("this computer only"),
+        "{why}"
+    );
+    // no token, a token file that is not there, and a server that is not there: said, and the token is not
+    let why = go("p.txt", "--server 127.0.0.1:1 --token-file NOWHERE").unwrap_err();
+    assert!(why.contains("token file"), "{why}");
+    let why = go(
+        "p.txt",
+        "--server 127.0.0.1:1 --token-file TOKEN --out o.tre",
+    )
+    .unwrap_err();
+    assert!(!why.contains("a-token-of-more"), "{why}");
+    assert!(!f.0.join("o.tre").exists());
+    // a file whose name a message would change is said before anything is sent: the report would be about another name
+    let odd = Value::Alignment(locus(5, 150)).to_text();
+    f.write("loci/odd .fasta", &odd);
+    let why = go("p.txt", "--server 127.0.0.1:1 --token-file TOKEN").unwrap_err();
+    assert!(
+        why.contains("odd ") && why.contains("cannot be sent") && why.contains("rename"),
+        "{why}"
+    );
+}
+
+#[test]
 fn a_number_of_bytes_is_said_in_the_unit_it_rounds_to() {
     for (n, said) in [
         (0, "0 bytes"),

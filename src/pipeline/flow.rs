@@ -345,6 +345,12 @@ impl Step {
             .map(|(_, v)| v)
     }
 
+    /// Does the step read a file or folder that a setting of the pipeline names? That name is one of the computer where the pipeline was
+    /// written, so the step can run there only.
+    pub fn reads_a_file(&self) -> bool {
+        self.side_setting().is_some_and(|name| !name.is_empty())
+    }
+
     /// The step with the file or folder that its side setting names changed to `path`; a step that has no such setting is given back as it
     /// is.
     pub fn with_side(&self, path: &str) -> Result<Step, String> {
@@ -1344,6 +1350,8 @@ pub fn read_folder(dir: &Path, kind: Kind) -> Result<Vec<(String, Value)>, Strin
         .collect()
 }
 
+// (the command line of a program: a page has none)
+#[cfg(not(target_arch = "wasm32"))]
 pub mod cli;
 pub mod export;
 pub mod prune;

@@ -1218,3 +1218,120 @@ fn a_pipeline_file_runs_in_a_job_and_a_second_run_finds_the_answers_the_first_ke
     );
     assert_eq!(section(&again, "output"), section(&reply, "output"));
 }
+
+/// Six taxa in two groups of three, as a locus: the groups differ in many places and each taxon in a few of its own.
+fn locus(k: usize) -> String {
+    let mut seed = (k as u64 + 1) * 7_919;
+    let mut next = |n: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % n
+    };
+    let root: Vec<u8> = (0..90).map(|_| b"ACGT"[next(4) as usize]).collect();
+    let mut groups = [root.clone(), root];
+    for g in &mut groups {
+        for _ in 0..12 {
+            let at = next(90) as usize;
+            g[at] = b"ACGT"[next(4) as usize];
+        }
+    }
+    let mut text = String::new();
+    for taxon in 0..6 {
+        let mut row = groups[taxon / 3].clone();
+        for _ in 0..3 {
+            let at = next(90) as usize;
+            row[at] = b"ACGT"[next(4) as usize];
+        }
+        text.push_str(&format!(">t{taxon}\n{}\n", String::from_utf8_lossy(&row)));
+    }
+    text
+}
+
+#[test]
+fn a_pipeline_run_from_the_command_line_goes_to_the_workstation_and_gives_the_tree_a_run_here_gives(
+) {
+    let folder = Folder::new("flowrun");
+    let token = folder.file("token.txt", TOKEN);
+    let server = start(&folder, &token, &[]);
+    std::fs::create_dir_all(folder.join("loci")).expect("a folder");
+    for k in 1..=3 {
+        folder.file(&format!("loci/gene{k}.fasta"), &locus(k));
+    }
+    let (code, example, _) = run(&["pipeline", "example"]);
+    assert_eq!(code, 0);
+    let pipeline = folder.file("p.txt", &example);
+    let (path, loci) = (pipeline.to_str().unwrap(), folder.join("loci"));
+    let (loci, token_path) = (loci.to_str().unwrap(), token.to_str().unwrap());
+    let (there, here) = (folder.join("there.tre"), folder.join("here.tre"));
+
+    let (code, out, err) = run(&[
+        "pipeline",
+        "run",
+        path,
+        loci,
+        "--server",
+        &server.address,
+        "--token-file",
+        token_path,
+        "--out",
+        there.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains(&format!("Ran on the workstation {}.", server.address)),
+        "{out}"
+    );
+    assert!(!out.contains(TOKEN) && !err.contains(TOKEN));
+    // the very tree that a run on this computer gives
+    let (code, out, err) = run(&[
+        "pipeline",
+        "run",
+        path,
+        loci,
+        "--out",
+        here.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        std::fs::read_to_string(&there).expect("the tree from the workstation"),
+        std::fs::read_to_string(&here).expect("the tree from here")
+    );
+    // sent again, the workstation finds the answers it kept; the address typed as a URL is said as host:port
+    let (code, out, _) = run(&[
+        "pipeline",
+        "run",
+        path,
+        loci,
+        "--server",
+        &format!("http://{}/", server.address),
+        "--token-file",
+        token_path,
+    ]);
+    assert!(
+        code == 0 && out.contains("0 steps run, 4 found in the cache"),
+        "{out}"
+    );
+    assert!(
+        out.contains(&format!("Ran on the workstation {}.", server.address)),
+        "{out}"
+    );
+
+    // another token: nothing is run, nothing is written, and the token is not told
+    let wrong = folder.file("wrong.txt", "another-token-of-more-than-sixteen-chars");
+    let nothing = folder.join("nothing.tre");
+    let (code, out, err) = run(&[
+        "pipeline",
+        "run",
+        path,
+        loci,
+        "--server",
+        &server.address,
+        "--token-file",
+        wrong.to_str().unwrap(),
+        "--out",
+        nothing.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(!nothing.exists() && !err.contains("another-token"), "{err}");
+}

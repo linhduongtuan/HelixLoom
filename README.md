@@ -45,7 +45,7 @@ high-contrast theme and colour-blind-safe colours for bases and residues.
 
 **Pipelines are files**: on the Pipelines page, *Pipeline file* runs a short text file of steps (align, gene tree, species tree) on a whole
 folder of loci and keeps the answer of every step, so that a run that stopped, or one made again after a change, does only what is new
-(`helixloom pipeline run`, `docs/PIPELINES.md`); with a workstation connected a big run goes there and keeps its answers there. `--crate DIR` packs a run
+(`helixloom pipeline run`, `docs/PIPELINES.md`); with a workstation connected a big run goes there and keeps its answers there (from the command line, `--server HOST:PORT`). `--crate DIR` packs a run
 (inputs, pipeline, outputs, log, checksums, program versions) as an RO-Crate, and `helixloom pipeline reproduce DIR` runs such a package again and says whether every output is the same. **File ▸ Fetch from a Database…** gets a record of NCBI, UniProt, the PDB or the AlphaFold DB
 by its accession, keeps it, and remembers where it came from and its licence.
 

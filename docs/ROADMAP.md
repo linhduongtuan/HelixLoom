@@ -487,7 +487,7 @@ items below.
   the workstation runs the same function and keeps the answers of the steps in its own folder (`flow-cache` in `--data-dir`, so that a run sent again does only what changed),
   and the same report comes back and opens on the Pipelines page. With the choice on Automatic a run goes there when it passes the limits of the other jobs. Tried on a Mac with
   the server on the same computer, not across a network (`docs/PIPELINES.md`). **Built, December 2026: a limit on the size of that cache** (`helixloom pipeline prune-cache DATA-DIR/flow-cache --max-size 5g`, by hand or from `cron`; the server does not do it by itself). **Not built:** a cache shared between the workstation and this computer,
-  `helixloom pipeline run` sending a run to a server from the command line, and a folder named on the workstation instead of sent.
+  a folder named on the workstation instead of sent. **Built, December 2026: `helixloom pipeline run … --server HOST:PORT --token-file FILE`** (`docs/PIPELINES.md`, *On the workstation*): the files are read here and sent, the report comes back and is written as a run here is; tried with a server on this computer, not across a network. A step that names a file of a setting (`ref=`, `reads=`, `genes=`, `long=`) is now refused by the workstation whichever family it is of (before, the assembly steps were let through to look on its disk).
 * **Caching and resume (M).** A step whose inputs and parameters have not changed is not run again; a failed run resumes
   where it stopped.
   **Built:** with a cache folder every step's answer is kept under a key of the step, its settings, the installed program's version and the input,

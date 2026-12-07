@@ -1,5 +1,7 @@
 //! `helixloom pipeline`: run a pipeline file on a folder with no window, and with no server.
 
+mod server;
+
 use super::export::{source_of, write_folder, Programs};
 use super::reproduce::reproduce;
 use super::rocrate::{keep_apart, Package};
@@ -12,9 +14,10 @@ use std::time::{Duration, SystemTime};
 pub const USAGE: &str = "\
 helixloom pipeline: pipelines as files of steps (`docs/PIPELINES.md`)
 
-  helixloom pipeline run PIPELINE INPUT [--cache DIR] [--out FILE] [--out-dir DIR] [--crate DIR]
+  helixloom pipeline run PIPELINE INPUT [--cache DIR] [--out FILE] [--out-dir DIR] [--crate DIR] [--server HOST:PORT [--token-file FILE]]
       run the pipeline on the files of the folder INPUT (or on one file); with --cache, a step whose input and
-      settings have not changed is not run again, so a run that stopped is resumed by running it again
+      settings have not changed is not run again, so a run that stopped is resumed by running it again; with --server the files are sent
+      to a workstation (`helixloom serve`) that runs it, keeps the answers of the steps in its own cache and sends the report back
   helixloom pipeline export PIPELINE INPUT [--out-dir DIR] [--mafft NAME] [--iqtree NAME] [--helixloom NAME]
       write the pipeline as a Snakefile and a main.nf (Nextflow) into DIR (default: workflow) that run it on the files of the
       folder INPUT using the command-line programs for its steps
@@ -38,6 +41,9 @@ helixloom pipeline: pipelines as files of steps (`docs/PIPELINES.md`)
                  the input
 --crate DIR      write a package of the run (an RO-Crate) into DIR, a new or empty folder: the inputs, the pipeline file, the files
                  its steps read, the outputs, the log, checksums and program versions
+--server ADDRESS run on the workstation at ADDRESS (HOST or HOST:PORT) instead of here; the token is in the file of --token-file, or in
+                 HELIXLOOM_TOKEN (never on the command line); not with --cache or --crate, and not for a step that reads a file named in
+                 its settings (`ref=`, `reads=`, `genes=`, `long=`), which runs here only
 ";
 
 struct Run {
@@ -47,11 +53,15 @@ struct Run {
     out: Option<PathBuf>,
     out_dir: Option<PathBuf>,
     crate_dir: Option<PathBuf>,
+    /// The workstation to run on, and the file that holds its token.
+    server: Option<String>,
+    token_file: Option<PathBuf>,
 }
 
 fn parse_run(args: &[String]) -> Result<Run, String> {
     let mut positional = Vec::new();
     let (mut cache, mut out, mut out_dir, mut crate_dir) = (None, None, None, None);
+    let (mut server, mut token_file) = (None, None);
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = |name: &str| {
@@ -64,8 +74,21 @@ fn parse_run(args: &[String]) -> Result<Run, String> {
             "--out" => out = Some(value("--out")?),
             "--out-dir" => out_dir = Some(value("--out-dir")?),
             "--crate" => crate_dir = Some(value("--crate")?),
+            "--server" => server = Some(value("--server")?.to_string_lossy().into_owned()),
+            "--token-file" => token_file = Some(value("--token-file")?),
             flag if flag.starts_with("--") => return Err(format!("There is no option {flag}.")),
             _ => positional.push(PathBuf::from(arg)),
+        }
+    }
+    if server.is_none() && token_file.is_some() {
+        return Err("--token-file is for a run with --server.".into());
+    }
+    if server.is_some() {
+        if cache.is_some() {
+            return Err("--cache is for a run here: a workstation keeps the answers of the steps in a cache of its own.".into());
+        }
+        if crate_dir.is_some() {
+            return Err("--crate is for a run here: a package names the programs that ran, and a workstation's are not known here.".into());
         }
     }
     match positional.as_slice() {
@@ -76,6 +99,8 @@ fn parse_run(args: &[String]) -> Result<Run, String> {
             out,
             out_dir,
             crate_dir,
+            server,
+            token_file,
         }),
         _ => Err("run needs a pipeline file and an input folder (or file).".into()),
     }
@@ -339,6 +364,9 @@ fn work(args: &[String]) -> Result<(String, bool), String> {
         "run" => {
             let r = parse_run(rest)?;
             let p = load(&r.pipeline)?;
+            if r.server.is_some() {
+                server::keep_here_what_reads_files(&p)?;
+            }
             // opened, and the input summed, before anything of the run is read: the package holds what was run
             let mut package = match &r.crate_dir {
                 Some(dir) => {
@@ -365,11 +393,21 @@ fn work(args: &[String]) -> Result<(String, bool), String> {
                 let names: Vec<&str> = items.iter().map(|(name, _)| name.as_str()).collect();
                 package.sides(&p, &names)?;
             }
-            let cache = r.cache.as_deref().map(Cache::open).transpose()?;
             let available = available_for(&p);
-            let report = run(&p, items, cache.as_ref(), &available)?;
+            let report = match &r.server {
+                Some(address) => server::run_there(address, r.token_file.as_deref(), &p, items)?,
+                None => {
+                    let cache = r.cache.as_deref().map(Cache::open).transpose()?;
+                    run(&p, items, cache.as_ref(), &available)?
+                }
+            };
             let mut text = report.lines().join("\n");
             text.push('\n');
+            if let Some(address) = &r.server {
+                // as it was reached: host:port, whatever way it was typed
+                let reached = crate::remote::client::parse_address(address)?;
+                text.push_str(&format!("Ran on the workstation {reached}.\n"));
+            }
             // the package first: what --out and --out-dir write, in the input folder maybe, did not change the files while the run was on
             let packed = package.map(|package| package.write(&p, &report, &available));
             let said = outputs(&r, &report);

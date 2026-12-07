@@ -139,26 +139,45 @@ fn graph_files_and_their_per_file_results_round_trip_on_the_flow_wire() {
 
 #[test]
 fn a_pipeline_that_reads_a_file_of_its_settings_is_not_taken() {
-    let sent = |step: &str| {
+    let sent = |input: &str, step: &str, kind: Kind, text: &str| {
         let sent = FlowJob {
             pipeline: Pipeline::parse(&format!(
-                "helixloom-pipeline 1\nname: t\ninput: reads\n{step}\n"
+                "helixloom-pipeline 1\nname: t\ninput: {input}\n{step}\n"
             ))
             .unwrap(),
-            loci: vec![(
-                "a".into(),
-                Value::from_text(Kind::Reads, "@r\nACGT\n+\nIIII\n").unwrap(),
-            )],
+            loci: vec![("a".into(), Value::from_text(kind, text).unwrap())],
         };
         FlowJob::decode(&through_bytes(&sent.encode()))
     };
+    let reads = |step: &str| sent("reads", step, Kind::Reads, "@r\nACGT\n+\nIIII\n");
     for step in ["step map ref=/etc/hosts", "step verify ref=x.fa"] {
-        let why = sent(step).unwrap_err();
+        let why = reads(step).unwrap_err();
         assert!(why.contains("reads a file named in its settings"), "{why}");
     }
+    // the steps of the assembly routes name files and folders of the computer that wrote them too
+    for (input, step, kind, text) in [
+        (
+            "gfa",
+            "step hybrid long=long-reads",
+            Kind::Gfa,
+            "S\ta\tACGT\n",
+        ),
+        (
+            "sequences",
+            "step rotate genes=/etc/hosts",
+            Kind::Sequences,
+            ">a\nACGT\n",
+        ),
+    ] {
+        let why = sent(input, step, kind, text).unwrap_err();
+        assert!(
+            why.contains("reads a file named in its settings"),
+            "{step}: {why}"
+        );
+    }
     // the same steps without a file of their own go to the workstation
-    assert!(sent("step qc").is_ok());
-    assert!(sent("step filtlong min-length=1").is_ok());
+    assert!(reads("step qc").is_ok());
+    assert!(reads("step filtlong min-length=1").is_ok());
 }
 
 #[test]
@@ -476,4 +495,62 @@ fn a_damaged_result_is_refused() {
     );
     // sections that are not there
     assert!(FlowResult::decode(&Container::new().with("meta", "seconds=1\n")).is_err());
+}
+
+#[test]
+fn what_a_server_says_in_a_report_comes_without_terminal_escapes() {
+    let good = mixed().encode();
+    let honest = FlowResult::decode(&good).expect("a result");
+    // an escape put at the end of every name, note and reason, and a warning that is one
+    let dirty: String = good
+        .text("report")
+        .unwrap()
+        .lines()
+        .map(|row| {
+            let mut fields: Vec<String> = row.split('\t').map(String::from).collect();
+            match fields[0].as_str() {
+                "item" | "left" => fields[1].push('\u{1b}'),
+                "step" => {
+                    fields[4].push_str("\u{1b}[2J");
+                    fields[5].push('\u{7}');
+                }
+                _ => {}
+            }
+            fields.join("\t") + "\n"
+        })
+        .collect::<String>()
+        + "warn\t\u{1b}]0;title\u{7}\n";
+    let back = FlowResult::decode(&result_with(&good, "report", &dirty)).expect("a result");
+    let mut said: Vec<&str> = back.report.left_out.iter().map(String::as_str).collect();
+    said.extend(back.report.warnings.iter().map(String::as_str));
+    for item in &back.report.items {
+        said.push(&item.name);
+        for step in &item.steps {
+            said.push(&step.note);
+            if let Status::Failed(why) = &step.status {
+                said.push(why);
+            }
+        }
+    }
+    assert!(said.len() > 8, "{said:?}");
+    assert!(
+        said.iter().all(|text| !text.chars().any(char::is_control)),
+        "{said:?}"
+    );
+    // what an honest server says is not changed by it
+    assert_eq!(back.report.left_out, honest.report.left_out);
+    assert_eq!(
+        back.report
+            .items
+            .iter()
+            .map(|i| &i.name)
+            .collect::<Vec<_>>(),
+        honest
+            .report
+            .items
+            .iter()
+            .map(|i| &i.name)
+            .collect::<Vec<_>>()
+    );
+    assert!(back.report.warnings.last().unwrap().ends_with("]0;title"));
 }
