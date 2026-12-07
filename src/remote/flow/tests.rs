@@ -138,6 +138,30 @@ fn graph_files_and_their_per_file_results_round_trip_on_the_flow_wire() {
 }
 
 #[test]
+fn a_pipeline_that_reads_a_file_of_its_settings_is_not_taken() {
+    let sent = |step: &str| {
+        let sent = FlowJob {
+            pipeline: Pipeline::parse(&format!(
+                "helixloom-pipeline 1\nname: t\ninput: reads\n{step}\n"
+            ))
+            .unwrap(),
+            loci: vec![(
+                "a".into(),
+                Value::from_text(Kind::Reads, "@r\nACGT\n+\nIIII\n").unwrap(),
+            )],
+        };
+        FlowJob::decode(&through_bytes(&sent.encode()))
+    };
+    for step in ["step map ref=/etc/hosts", "step verify ref=x.fa"] {
+        let why = sent(step).unwrap_err();
+        assert!(why.contains("reads a file named in its settings"), "{why}");
+    }
+    // the same steps without a file of their own go to the workstation
+    assert!(sent("step qc").is_ok());
+    assert!(sent("step filtlong min-length=1").is_ok());
+}
+
+#[test]
 fn a_request_that_does_not_add_up_is_refused_and_says_what_is_wrong() {
     let good = job(2).encode();
     let (names, sizes, body) = (

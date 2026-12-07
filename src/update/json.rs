@@ -1,5 +1,6 @@
 //! JSON, as far as the answers of GitHub need it: objects, arrays, strings (with every escape, `\u` pairs of surrogates too), numbers,
 //! `true`, `false` and `null`. Nothing is taken that is nested more than `MOST_DEPTH` deep, or that has anything after the value.
+//! A value is written back with [`Json::to_text`] (the run crate of a pipeline, `pipeline::flow::rocrate`).
 
 const MOST_DEPTH: usize = 64;
 
@@ -48,6 +49,61 @@ impl Json {
             _ => None,
         }
     }
+
+    /// The value as JSON text, two spaces to a level, ending with a new line. A number that JSON cannot say becomes `null`.
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        self.write(&mut out, 0);
+        out.push('\n');
+        out
+    }
+
+    fn write(&self, out: &mut String, depth: usize) {
+        let (open, close, items): (char, char, Vec<(Option<&str>, &Json)>) = match self {
+            Json::Null => return out.push_str("null"),
+            Json::Bool(b) => return out.push_str(if *b { "true" } else { "false" }),
+            Json::Number(n) if n.is_finite() => return out.push_str(&n.to_string()),
+            Json::Number(_) => return out.push_str("null"),
+            Json::String(s) => return quote(s, out),
+            Json::Array(items) => ('[', ']', items.iter().map(|v| (None, v)).collect()),
+            Json::Object(fields) => (
+                '{',
+                '}',
+                fields.iter().map(|(k, v)| (Some(k.as_str()), v)).collect(),
+            ),
+        };
+        out.push(open);
+        for (i, (key, value)) in items.iter().enumerate() {
+            out.push_str(if i > 0 { ",\n" } else { "\n" });
+            out.push_str(&"  ".repeat(depth + 1));
+            if let Some(key) = key {
+                quote(key, out);
+                out.push_str(": ");
+            }
+            value.write(out, depth + 1);
+        }
+        if !items.is_empty() {
+            out.push('\n');
+            out.push_str(&"  ".repeat(depth));
+        }
+        out.push(close);
+    }
+}
+
+fn quote(s: &str, out: &mut String) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
 }
 
 struct Reader<'a> {

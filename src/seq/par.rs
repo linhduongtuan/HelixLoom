@@ -51,9 +51,18 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec
 /// Results keep the order of `items`; a thread's `worker()` is its own number, from 0.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn par_queue<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let workers = std::thread::available_parallelism()
-        .map_or(1, |w| w.get())
-        .min(items.len());
+    par_queue_on(items, 0, f)
+}
+
+/// [`par_queue`] on no more than `threads` threads (0: one for each core).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn par_queue_on<T: Sync, R: Send>(
+    items: &[T],
+    threads: usize,
+    f: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    let cores = std::thread::available_parallelism().map_or(1, |w| w.get());
+    let workers = if threads == 0 { cores } else { threads }.min(items.len());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let (f, next) = (&f, &next);
     let mut done: Vec<(usize, R)> = std::thread::scope(|s| {
@@ -82,6 +91,16 @@ pub fn par_queue<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> V
 /// Apply `f` to every item, one after the other: a browser page has no threads to share the work among (yet).
 #[cfg(target_arch = "wasm32")]
 pub fn par_queue<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    items.iter().map(f).collect()
+}
+
+/// One after the other in a browser, whatever `threads` asks.
+#[cfg(target_arch = "wasm32")]
+pub fn par_queue_on<T: Sync, R: Send>(
+    items: &[T],
+    _threads: usize,
+    f: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
     items.iter().map(f).collect()
 }
 
@@ -119,6 +138,20 @@ mod tests {
             x + 1
         });
         assert_eq!(slow, (1..=64).collect::<Vec<u32>>());
+    }
+
+    #[test]
+    fn a_queue_with_a_limit_uses_no_more_threads_than_it() {
+        let items: Vec<u32> = (0..64).collect();
+        let done = par_queue_on(&items, 2, |&x| {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            (x, worker())
+        });
+        assert!(done.iter().enumerate().all(|(i, &(x, _))| x == i as u32));
+        assert!(done.iter().all(|&(_, w)| w.is_some_and(|w| w < 2)));
+        assert!(par_queue_on(&items, 1, |_| worker())
+            .iter()
+            .all(|&w| w == Some(0)));
     }
 
     #[test]

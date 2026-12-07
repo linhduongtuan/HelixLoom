@@ -11,7 +11,7 @@ helixloom kat comp -k 27 reads.fq assembly.fa          # how often each k-mer is
 helixloom kat sect -k 27 -c reads.fq assembly.fa       # how well the reads cover each sequence of the assembly
 ```
 
-* **Input**: FASTA or FASTQ files, not compressed; files that are to be one input are joined with commas (`a.fq,b.fq`).
+* **Input**: FASTA or FASTQ files, packed with gzip or not; files that are to be one input are joined with commas (`a.fq,b.fq`).
 * **k-mers** are canonical (a k-mer and its reverse complement are one, whichever is smaller as a number), made of A, C, G and T (`U`
   counts as T); a window that holds any other letter is not counted. `-k` is 1 to 32 (default 27, the length the manual's examples use:
   the default of KAT itself was not in what was read).
@@ -45,4 +45,4 @@ k = 1, 2, 3, 5, 11, 21, 27, 31, 32); a case worked out by hand; the matrices; re
 (30-fold, both strands, one base in 200 wrong): the peak came where the k-mer coverage is, and the size within 10 % of the genome; and
 synthetic spectra with one peak and two. **Not compared with KAT** (its program and its example data were not run: that needs a download),
 so no claim of the same numbers is made. Counting is in memory: a bacterial genome's reads, not a human genome's. **Not done:** `kat
-filter`, `blob`, `cvg` and the plots; compressed input; counting on disk.
+filter`, `blob`, `cvg` and the plots; counting on disk.

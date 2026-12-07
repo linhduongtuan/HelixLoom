@@ -149,7 +149,12 @@ const MAX_LISTED_BYTES: u64 = 512 << 20;
 /// lines that start with `#` are left out), a relative path being taken from the folder of the list, each file holding the
 /// bootstrap trees of one gene, in the order of the gene trees. The text of each file, in the order of the list.
 pub fn read_list(list: &std::path::Path) -> Result<Vec<String>, String> {
-    let text = std::fs::read_to_string(list)
+    read_list_within(list, MAX_LISTED_BYTES)
+}
+
+/// `read_list` with no more than `most` bytes of trees, packed files being counted as what they hold.
+pub(super) fn read_list_within(list: &std::path::Path, most: u64) -> Result<Vec<String>, String> {
+    let text = crate::seq::gzip::read_to_string(list)
         .map_err(|e| format!("Could not read the list {}: {e}", list.display()))?;
     let folder = list.parent().unwrap_or(std::path::Path::new("."));
     let paths: Vec<std::path::PathBuf> = text
@@ -169,20 +174,28 @@ pub fn read_list(list: &std::path::Path) -> Result<Vec<String>, String> {
         ));
     }
     let mut total = 0u64;
+    let too_much = || {
+        format!(
+            "The bootstrap files hold more than {} MB of trees: use fewer genes or fewer trees for each.",
+            most >> 20
+        )
+    };
     paths
         .iter()
         .map(|p| {
-            let size = std::fs::metadata(p)
-                .map_err(|e| format!("Could not read {}: {e}", p.display()))?
-                .len();
-            total += size;
-            if total > MAX_LISTED_BYTES {
-                return Err(format!(
-                    "The bootstrap files hold more than {} MB of trees: use fewer genes or fewer trees for each.",
-                    MAX_LISTED_BYTES >> 20
-                ));
+            let cannot = |e: std::io::Error| format!("Could not read {}: {e}", p.display());
+            // asked of the folder first, so that a file far too large is not read at all
+            let size = std::fs::metadata(p).map_err(cannot)?.len();
+            let left = most.saturating_sub(total);
+            if size > left {
+                return Err(too_much());
             }
-            std::fs::read_to_string(p).map_err(|e| format!("Could not read {}: {e}", p.display()))
+            // a packed file holds more than it takes on the disk: it is unpacked no further than what is left
+            let text = crate::seq::gzip::read_to_string_within(p, left)
+                .map_err(cannot)?
+                .ok_or_else(too_much)?;
+            total += size.max(text.len() as u64);
+            Ok(text)
         })
         .collect()
 }

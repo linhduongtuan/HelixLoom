@@ -67,6 +67,12 @@ pub fn check_folder(path: &str) -> Result<(), String> {
 pub fn source_of(dir: &Path, kind: Kind) -> Result<Source, String> {
     let files =
         accepted_files(dir, kind).map_err(|e| format!("Could not read {}: {e}", dir.display()))?;
+    if files.iter().any(|p| crate::seq::gzip::without_gz(p) != *p) {
+        return Err(format!(
+            "{} holds files packed with gzip: a workflow does not take them, so unpack them first (`helixloom pipeline run` reads them as they are).",
+            dir.display()
+        ));
+    }
     let mut ends: Vec<String> = files
         .iter()
         .filter_map(|p| p.extension().and_then(|x| x.to_str()).map(str::to_string))
@@ -134,6 +140,13 @@ impl Plan {
                         a.name()
                     ))
                 }
+                Step::Seq(seq) => {
+                    return Err(format!(
+                        "Step {} ({}) is done by this program's own code, which `helixloom pipeline run` calls and no Snakefile or main.nf is written for.",
+                        k + 1,
+                        seq.name()
+                    ))
+                }
                 _ => continue,
             };
             return Err(format!(
@@ -152,7 +165,7 @@ impl Plan {
                 Step::Species => None,
                 Step::GfaInspect => Some(Each::GfaInspect),
                 // refused above
-                Step::Asm(_) => None,
+                Step::Asm(_) | Step::Seq(_) => None,
             })
             .collect();
         let species = p.steps.iter().any(|s| matches!(s, Step::Species)).then(|| {

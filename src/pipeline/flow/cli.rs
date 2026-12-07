@@ -1,14 +1,16 @@
 //! `helixloom pipeline`: run a pipeline file on a folder with no window, and with no server.
 
 use super::export::{source_of, write_folder, Programs};
-use super::{available_for, read_folder, run, Cache, Pipeline, Report, Status, Value};
+use super::reproduce::reproduce;
+use super::rocrate::{keep_apart, Package};
+use super::{available_for, read_file, read_folder, run, Cache, Pipeline, Report, Status};
 use crate::pipeline::asm;
 use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
 helixloom pipeline: pipelines as files of steps (`docs/PIPELINES.md`)
 
-  helixloom pipeline run PIPELINE INPUT [--cache DIR] [--out FILE] [--out-dir DIR]
+  helixloom pipeline run PIPELINE INPUT [--cache DIR] [--out FILE] [--out-dir DIR] [--crate DIR]
       run the pipeline on the files of the folder INPUT (or on one file); with --cache, a step whose input and
       settings have not changed is not run again, so a run that stopped is resumed by running it again
   helixloom pipeline export PIPELINE INPUT [--out-dir DIR] [--mafft NAME] [--iqtree NAME] [--helixloom NAME]
@@ -16,13 +18,21 @@ helixloom pipeline: pipelines as files of steps (`docs/PIPELINES.md`)
       folder INPUT using the command-line programs for its steps
   helixloom pipeline check PIPELINE
       read the file and say what it does
-  helixloom pipeline example [unaligned|gfa|plasmid|plasmid-short|plasmid-long|nanopore-plasmid|minion-reads]
+  helixloom pipeline example [unaligned|gfa|plasmid|plasmid-short|plasmid-long|nanopore-plasmid|minion-reads|plasmid-check|
+                              nanopore-checked]
       print a pipeline file for aligned loci, unaligned loci, a folder of GFA graphs, or one of the assembly routes (`docs/ROUTES.md`)
+  helixloom pipeline reproduce CRATE [--out-dir DIR]
+      run the pipeline of a package that `run --crate` wrote again, on the inputs and the files it holds, and say whether every output
+      is the same (SHA-256) as the package's; the package is checked against its own sums first, and exits 1 if it is not as written or
+      an output differs
   helixloom pipeline clear-cache DIR
       forget what a cache holds
 
 --out FILE       write a single result (such as a species tree or one graph's summary) to FILE
---out-dir DIR    write each input's result (tree, alignment or graph summary) to DIR, named after the input
+--out-dir DIR    write each input's result (tree, alignment, graph summary, reads, sequences, SAM, VCF or report) to DIR, named after
+                 the input
+--crate DIR      write a package of the run (an RO-Crate) into DIR, a new or empty folder: the inputs, the pipeline file, the files
+                 its steps read, the outputs, the log, checksums and program versions
 ";
 
 struct Run {
@@ -31,11 +41,12 @@ struct Run {
     cache: Option<PathBuf>,
     out: Option<PathBuf>,
     out_dir: Option<PathBuf>,
+    crate_dir: Option<PathBuf>,
 }
 
 fn parse_run(args: &[String]) -> Result<Run, String> {
     let mut positional = Vec::new();
-    let (mut cache, mut out, mut out_dir) = (None, None, None);
+    let (mut cache, mut out, mut out_dir, mut crate_dir) = (None, None, None, None);
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = |name: &str| {
@@ -47,6 +58,7 @@ fn parse_run(args: &[String]) -> Result<Run, String> {
             "--cache" => cache = Some(value("--cache")?),
             "--out" => out = Some(value("--out")?),
             "--out-dir" => out_dir = Some(value("--out-dir")?),
+            "--crate" => crate_dir = Some(value("--crate")?),
             flag if flag.starts_with("--") => return Err(format!("There is no option {flag}.")),
             _ => positional.push(PathBuf::from(arg)),
         }
@@ -58,8 +70,30 @@ fn parse_run(args: &[String]) -> Result<Run, String> {
             cache,
             out,
             out_dir,
+            crate_dir,
         }),
         _ => Err("run needs a pipeline file and an input folder (or file).".into()),
+    }
+}
+
+/// What `reproduce` is asked: the package, and where to write what the new run made.
+fn parse_reproduce(args: &[String]) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let (mut positional, mut out_dir) = (Vec::new(), None);
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--out-dir" => {
+                out_dir = Some(PathBuf::from(
+                    it.next().ok_or("--out-dir needs a value".to_string())?,
+                ))
+            }
+            flag if flag.starts_with("--") => return Err(format!("There is no option {flag}.")),
+            _ => positional.push(PathBuf::from(arg)),
+        }
+    }
+    match positional.as_slice() {
+        [package] => Ok((package.clone(), out_dir)),
+        _ => Err("reproduce needs the folder of one package.".into()),
     }
 }
 
@@ -129,16 +163,6 @@ fn describe(p: &Pipeline) -> String {
 }
 
 /// The extension a value is written with.
-fn extension(v: &Value) -> &'static str {
-    match v {
-        Value::Reads(_) => "fastq",
-        Value::Sequences(_) | Value::Alignment(_) => "fasta",
-        Value::Tree(_) | Value::Trees(_) => "tre",
-        Value::Gfa(_) => "gfa",
-        Value::GraphSummary(_) => "tsv",
-    }
-}
-
 fn write_to(path: &Path, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| format!("Could not write {}: {e}", path.display()))
 }
@@ -161,7 +185,7 @@ fn outputs(r: &Run, report: &Report) -> Result<Vec<String>, String> {
         for item in &report.items {
             if let Some(value) = &item.output {
                 write_to(
-                    &dir.join(format!("{}.{}", item.name, extension(value))),
+                    &dir.join(format!("{}.{}", item.name, value.extension())),
                     &value.to_text(),
                 )?;
                 n += 1;
@@ -230,6 +254,11 @@ fn work(args: &[String]) -> Result<(String, bool), String> {
                 true,
             ))
         }
+        "reproduce" => {
+            let (package, out_dir) = parse_reproduce(rest)?;
+            keep_apart(&package, &[("--out-dir", out_dir.as_deref())])?;
+            reproduce(&package, out_dir.as_deref())
+        }
         "clear-cache" => {
             let [dir] = rest else {
                 return Err("clear-cache needs the cache folder.".into());
@@ -240,30 +269,50 @@ fn work(args: &[String]) -> Result<(String, bool), String> {
         "run" => {
             let r = parse_run(rest)?;
             let p = load(&r.pipeline)?;
+            // opened, and the input summed, before anything of the run is read: the package holds what was run
+            let mut package = match &r.crate_dir {
+                Some(dir) => {
+                    keep_apart(
+                        dir,
+                        &[
+                            ("--out", r.out.as_deref()),
+                            ("--out-dir", r.out_dir.as_deref()),
+                            ("--cache", r.cache.as_deref()),
+                        ],
+                    )?;
+                    let mut package = Package::open(dir, &r.pipeline)?;
+                    package.input(&r.input, p.input)?;
+                    Some(package)
+                }
+                None => None,
+            };
             let items = if r.input.is_dir() {
                 read_folder(&r.input, p.input)?
             } else {
-                let text = std::fs::read_to_string(&r.input)
-                    .map_err(|e| format!("Could not read {}: {e}", r.input.display()))?;
-                let name = r
-                    .input
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("input")
-                    .to_string();
-                vec![(
-                    name,
-                    Value::from_text(p.input, &text)
-                        .map_err(|w| format!("{}: {w}", r.input.display()))?,
-                )]
+                vec![read_file(&r.input, p.input)?]
             };
+            if let Some(package) = &mut package {
+                let names: Vec<&str> = items.iter().map(|(name, _)| name.as_str()).collect();
+                package.sides(&p, &names)?;
+            }
             let cache = r.cache.as_deref().map(Cache::open).transpose()?;
-            let report = run(&p, items, cache.as_ref(), &available_for(&p))?;
+            let available = available_for(&p);
+            let report = run(&p, items, cache.as_ref(), &available)?;
             let mut text = report.lines().join("\n");
             text.push('\n');
-            for line in outputs(&r, &report)? {
+            // the package first: what --out and --out-dir write, in the input folder maybe, did not change the files while the run was on
+            let packed = package.map(|package| package.write(&p, &report, &available));
+            let said = outputs(&r, &report);
+            packed.transpose()?;
+            for line in said? {
                 text.push_str(&line);
                 text.push('\n');
+            }
+            if let Some(dir) = &r.crate_dir {
+                text.push_str(&format!(
+                    "Wrote a package of the run (RO-Crate) to {}.\n",
+                    dir.display()
+                ));
             }
             text.push_str(&report.summary());
             text.push('\n');

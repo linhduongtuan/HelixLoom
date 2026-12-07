@@ -524,6 +524,13 @@ items below.
 * **Run anywhere (L).** The same pipeline on this computer, the workstation, a Slurm cluster, or a cloud queue; export to
   Nextflow, Snakemake and CWL; import them. Builds on the Workstation and the `Compute` choice.
 * **Reproducibility package (M).** Export a project as an RO-Crate: data, workflow, parameters, versions, checksums.
+  **Built for a run of a pipeline (December 2026): `helixloom pipeline run PIPELINE INPUT --crate DIR`** (`docs/PIPELINES.md`, *A package of a run*): an
+  RO-Crate 1.3 following the Process Run Crate profile 0.6, with the input files, the pipeline file, the files its steps name, the outputs, the log, every file's
+  SHA-256 and the versions of the programs. **Not checked with an RO-Crate validator.**
+  **Built, December 2026: reading a package back, `helixloom pipeline reproduce DIR`** (`docs/PIPELINES.md`, *Running a package again*): the package is checked
+  against its own sizes and sums, the pipeline is run again on its inputs with its side files taken from it, and each output is compared with its SHA-256.
+  **Not built:** a package of a project in the window (its results and their records), from the workstation, or in a browser; a licence and an
+  author; reproducing from the window; a package made by another tool.
 
 ### 2.2 Data in and out
 * ★ **Connectors (M).** Fetch from NCBI (Entrez, Datasets), UniProt, PDB, AlphaFold DB, ENA/SRA, Ensembl; keep a local
@@ -540,6 +547,10 @@ items below.
   here**, so when it refuses, the files are tried by their names (versions 6, 5, 4: only 6 existed that day). NCBI protein was not tried.
 * **Formats (M).** GenBank, EMBL, GFF3, FASTA, FASTQ, BAM/CRAM with index, VCF, SnapGene `.dna`, SBOL; large files read by
   index, not loaded whole.
+  **Built, 5 December 2026: packed input on the command line and in pipelines.** The sequence files, graphs, annotations and pan-genome
+  tables that the command-line programs read may be packed with gzip, known by its first two bytes (every member of a bgzip file is read;
+  a file cut short is an error); an MLST profile table is read as it is. A pipeline folder may hold `.gz` files. **Not built:** the window
+  does not open `.gz` files, a workflow export refuses them, and nothing is written packed except by `helixloom gfastats`.
 * **Genome viewer (L).** A track-based viewer (like IGV) for reads, variants and annotations on a reference.
 
 ### 2.3 Analyses to add, by question
@@ -635,7 +646,7 @@ which needs the original's test data or its program: a download that waits for a
    (gap cost 0.01·w̄·|l| + 0.5·log2|l|, 50 steps back), primary and secondary chains, mapping quality, PAF; the overlap mode (`ava-ont`);
    base-level alignment from HelixLoom's banded aligner. Out of reach for now: the SSE kernel, splice mode, paired short reads, parity with
    minimap2's output. Tested by reads simulated from a known sequence (the original's own examples need a download).
-4. **mlst typing** (GPL, from the README) — **built, 22 November 2026** (`docs/MLST.md`, `helixloom mlst`; checked on made-up schemes and genomes, **not compared with mlst**; 61 deliberate breakages, all but one boundary caught after tests were added; the thresholds and the tie rule are stated guesses; no BLAST, no compressed input). The plan as written: a scheme folder (profile table and one FASTA of alleles per locus), contigs scanned on both
+4. **mlst typing** (GPL, from the README) — **built, 22 November 2026** (`docs/MLST.md`, `helixloom mlst`; checked on made-up schemes and genomes, **not compared with mlst**; 61 deliberate breakages, all but one boundary caught after tests were added; the thresholds and the tie rule are stated guesses; no BLAST; packed input came on 5 December 2026). The plan as written: a scheme folder (profile table and one FASTA of alleles per locus), contigs scanned on both
    strands with HelixLoom's aligner, calls `n`, `~n`, `n?`, `-` and `n,m`, the score (+90/N exact, +63/N novel, +18/N partial, +10 for a known
    sequence type), the sequence type, TSV, CSV and JSON, novel alleles as FASTA with MD5 names. Which scheme is chosen automatically, and
    how ties go, is not documented: a stated guess.
@@ -707,13 +718,17 @@ from the specification, the paper and the manual, and no source is read for copy
    difference found at 6 % error and 30 times depth; the code was broken on purpose in 103 places and all 103 were caught, 13 of them only after tests were
    written for them (a quality cap, a tie between bases, the exact quality at which a call is made, the depth of an insertion, the `NM` tag and others);
    **never compared with bcftools and never run on real reads**; one copy only; no BAQ, no BAM.
-2. **A sequence-verification report** (planned, M): map Sanger or nanopore reads to the expected sequence, call the consensus, list the
-   differences, and say pass or fail with the evidence (coverage, positions not covered, differences, the identity of the consensus to the
-   reference), as a service's report does: built on stage 1.
-3. **A read-QC report** (planned, S to M): what `seq::fastq` already counts (length, GC, quality by position), with the length and quality
-   distributions, adapter content and duplication, as a table and an HTML page, in the manner of fastp's report (fastp is MIT).
-4. **Pipeline steps** (planned, M): `map`, `variants` and `verify` as typed steps of the pipeline engine, with the reference as a setting (a side
-   file, as `hybrid` takes its long reads), so that the routes of `docs/ROUTES.md` can end in a check against the expected plasmid.
+2. **A sequence-verification report: built, 5 December 2026** (`docs/VERIFY.md`, `helixloom verify`, `src/seq/verify/`): reads mapped to the
+   expected sequence (a circle as three copies, folded back), the consensus, the differences, the depth and the positions with too few reads, and
+   PASS or FAIL by a rule that is this program's own: every position covered **and borne out by the reads**, nowhere reads that break off, and no
+   difference, unless asked otherwise ("no difference called" alone would have passed samples that are plainly something else). **Never run on
+   real reads or traces; rearrangements are found where the reads break off but not described; `.ab1` traces are exported to FASTQ first.**
+3. **A read-QC report: built, 5 December 2026** (`docs/QC.md`, `helixloom qc`, `src/seq/qc/`): counts, distributions of length and quality,
+   quality and bases by position, adapters and exact duplicates, as a self-contained HTML page, text, a table or JSON. **Not compared with fastp.**
+4. **Pipeline steps: built, 5 December 2026** (`docs/PIPELINES.md`, `src/pipeline/seqsteps/`): `qc`, `filtlong`, `map`, `variants`, `verify`,
+   `verify-assembly` and `gapclose`, with the reference or the long reads as a side file or a folder, and the new kinds `sam`, `vcf` and
+   `report`; two example routes, `plasmid-check` and `nanopore-checked`, end in a check against the expected plasmid. Not exported to Snakemake or
+   Nextflow; not drawn in the window beyond running them.
 
 **Not planned**: BAM and CRAM (a binary format in compressed blocks), diploid and population calling, DeepVariant (a neural network that needs
 weights), structural variant calling, short-read mapping with an FM-index (bwa-mem2), and anything that needs GPL source.
@@ -805,9 +820,45 @@ formulas** of its scores, so those are this program's own.
    after tests were added; 3 cannot be seen and 4 did nothing and were removed). Three independent readings of the first version found some thirty
    smaller faults and none in the scoring; all were dealt with, and two checks use a plain model (the keeping, the cutting). **Never run on real reads
    or compared with Filtlong.**
-2. **Not planned until asked**: a pipeline step (the `filter` step of the pipelines is the multiplex-MinION selection), compressed input read
-   directly (it comes through the standard input now), paired short reads as fragments, and Filtlong's own numbers (the README's example runs on a
+2. **A pipeline step: built, 5 December 2026** (`filtlong`, `docs/PIPELINES.md`).
+3. **Packed input read directly: built, 5 December 2026** (see 2.2). **Not planned until asked**: paired short reads as fragments, and Filtlong's own numbers (the README's example runs on a
    1.3 Gbp set were not repeated).
+
+### 2.13 Closing gaps with long reads, after TGS-GapCloser (asked on 4 December 2026)
+
+The owner asked to take https://github.com/BGI-Qingdao/TGS-GapCloser as a reference and to build it into the program. **Licence: GPL, version 3**,
+so it is rebuilt from its paper (Xu et al., *GigaScience* 2020, 9:giaa094) and its README only; no source was read and the program was not run.
+
+1. **Gap closing: built, 4 December 2026** (`docs/GAPCLOSE.md`, `helixloom gapclose`, `src/seq/gapclose/`): scaffolds split at their runs of N,
+   reads that align across a gap scored by the paper's formula, the best fills it; optional correction of the candidates with this program's
+   corrector; the README's option names and output files; a pipeline step. The rules that neither the paper nor the README give (what makes a
+   candidate, a fill that shortens a gap, `--max_nread`, `--g_check`) are the program's own. **Never run on real data or compared with
+   TGS-GapCloser.**
+2. **Not planned until asked**: correction with short reads (Pilon) or Racon, and large genomes (all reads are held in memory).
+
+### 2.14 Assembly statistics and editing, after gfastats (asked on 5 December 2026)
+
+The owner asked to take https://github.com/vgl-hub/gfastats as a reference and to reimplement it. **Licence: MIT** (its library gfalibs
+too), so its README, its list of instructions and parts of its source were read; no C++ was copied, and the program was not run.
+
+1. **`helixloom gfastats`: built, 5 December 2026** (`docs/GFASTATS.md`, `src/seq/gfastats/`): FASTA, FASTQ, GFA 1 and GFA 2, packed or
+   not, read as segments, links and paths; the summary with N50, NG50, auN, gaps, composition and the numbers of the graph; the path,
+   segment and N* reports; AGP and BED coordinates; conversion between the four formats; the editing instructions, AGP input, include and
+   exclude lists, path discovery, terminal overlaps, sorting and homopolymer compression. Checked against numbers worked out by hand and
+   round trips; **never compared with gfastats and never run on a real assembly.**
+2. **Not planned until asked**: `--locale`, `--verbose`, the `COMPRESS` and `DECOMPRESS` instructions, threads, a pipeline step, and large
+   genomes (the assembly is held in memory whole).
+
+### 2.15 A quick tree from reads or assemblies, after mashtree (asked on 5 December 2026)
+
+The owner asked to take https://github.com/lskatz/mashtree as a reference and to reimplement it. **Licence: GPL, version 3**, so it is
+rebuilt from its README and paper and the documentation of Mash only; no source was read and neither program was run.
+
+1. **`helixloom mashtree`: built, 5 December 2026** (`docs/MASHTREE.md`, `src/seq/mashtree/`): FASTQ reads (filtered by how often a k-mer
+   occurs, or by the valley of the counts) and FASTA, GenBank or EMBL assemblies, MinHash sketches, Mash distances, neighbour-joining,
+   Newick and a distance table, bootstrap and jackknife support, the options of mashtree that make sense here. **The hash and the tree
+   building are not mashtree's, so its numbers are not reproduced; never compared with it or run on real data.**
+2. **Not planned until asked**: bzip2, zip and `.msh` input, a pipeline step, a window.
 
 ### 2.4 Trust
 * ★ **A benchmark page (M).** For every analysis, say how it was checked and how accurate it is (the golden tests already

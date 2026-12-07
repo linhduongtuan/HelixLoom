@@ -25,8 +25,8 @@ impl Record {
 /// Where reads come from; read again for each pass.
 pub enum Input {
     Path(String),
-    /// Reads held in memory (the tests'; the standard input is copied to a file instead, so that a gigabase set is not held).
-    #[cfg(test)]
+    /// Reads held in memory (the reads that flow between the steps of a pipeline, and the tests'; the standard input is copied to a file
+    /// instead, so that a gigabase set is not held).
     Bytes(Vec<u8>),
 }
 
@@ -51,21 +51,21 @@ impl Input {
     fn label(&self) -> String {
         match self {
             Input::Path(p) => p.clone(),
-            #[cfg(test)]
-            Input::Bytes(_) => "the standard input".to_string(),
+            Input::Bytes(_) => "the reads in memory".to_string(),
         }
     }
 
-    /// The reads from the beginning. An error when the file cannot be opened, is compressed, or is neither FASTA nor FASTQ.
+    /// The reads from the beginning. A file packed with gzip is unpacked on the way. An error when it cannot be opened or is neither FASTA nor FASTQ.
     pub fn records(&self) -> Result<Records<Box<dyn BufRead + '_>>, String> {
         let reader: Box<dyn BufRead + '_> = match self {
             Input::Path(p) => Box::new(BufReader::with_capacity(
                 1 << 20,
                 File::open(p).map_err(|e| format!("Could not read {p}: {e}"))?,
             )),
-            #[cfg(test)]
             Input::Bytes(b) => Box::new(std::io::Cursor::new(b.as_slice())),
         };
+        let reader = crate::seq::gzip::reader(reader)
+            .map_err(|e| format!("Could not read {}: {e}", self.label()))?;
         Records::new(reader, self.label())
     }
 }
@@ -83,11 +83,6 @@ impl<R: BufRead> Records<R> {
                 // a byte order mark, which some editors put at the head of a text file
                 reader.consume(3);
                 continue;
-            }
-            if buf.starts_with(&[0x1f, 0x8b]) {
-                return Err(format!(
-                    "{label} is compressed (gzip): decompress it first. Reads can come through the standard input (`zcat reads.fastq.gz | helixloom filtlong ... -`); a reference can be given as `-a <(zcat assembly.fa.gz)`, or decompress it to a file."
-                ));
             }
             if first.is_ascii_whitespace() {
                 reader.consume(1);

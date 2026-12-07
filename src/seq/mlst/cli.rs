@@ -12,7 +12,7 @@ Usage: helixloom mlst (--scheme FOLDER | --schemes FOLDER) [options] CONTIGS...
 
   Multi-locus sequence typing in the manner of mlst (Torsten Seemann), written from its README (docs/MLST.md). A scheme is a folder that you
   downloaded (PubMLST's data is not included): NAME.txt with the profile table, and LOCUS.tfa with the alleles of each locus. CONTIGS are
-  FASTA files of the genome (not compressed), one genome to a file. One line is written for each:
+  FASTA files of the genome (packed with gzip or not), one genome to a file. One line is written for each:
   the file, the scheme, the sequence type, and the call for each locus: n exact, ~n novel (closest n), n? partial, - missing, n,m several.
 
   --scheme FOLDER    type against this scheme
@@ -177,8 +177,8 @@ fn run_inner(args: &[String]) -> Result<(), String> {
     }
     let (mut rows, mut novel) = (Vec::new(), String::new());
     for path in &a.files {
-        let contigs =
-            std::fs::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))?;
+        let contigs = crate::seq::gzip::read_to_string(path)
+            .map_err(|e| format!("Could not read {path}: {e}"))?;
         let sequences = read_fasta(&contigs);
         if sequences.is_empty() {
             return Err(format!(

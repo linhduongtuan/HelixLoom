@@ -118,7 +118,7 @@ pub const CHECKS: &[Check] = &[
         standard: Standard::Independent,
         against: "A plain string-based counter written apart from the program (every window of random sequences with letters that break windows, lower case and U, canonical by the smaller of the k-mer and its reverse complement as text), for k = 1, 2, 3, 5, 11, 21, 27, 31 and 32; cases worked out by hand (the spectrum, the G+C matrix, the comparison matrix, the section of a sequence); reads simulated from a random genome of 20,000 bases (30-fold, both strands, one base in 200 wrong) whose spectrum has its peak where the k-mer coverage is and whose size comes out within 10 % of the genome; synthetic spectra with one peak and two.",
         result: "Every count equals the plain counter's; the peak of the simulated reads is within 21 to 27 for a k-mer coverage of 24, and the size within 10 % of 20,000.",
-        limits: "Not compared with KAT: its program and its example data were not run (that needs a download), so no claim of the same numbers. The genome size is the textbook estimate (k-mers from the valley on over the peak), not KAT's fit of distributions, whose method the pages read do not give; where the first rise after the errors is only a small bump on a long error tail the valley may be put after it. The default k of 27 is the manual's example, not KAT's documented default. Counting is in memory (not a human genome); no compressed input; filter, blob, cvg and the plots are not done.",
+        limits: "Not compared with KAT: its program and its example data were not run (that needs a download), so no claim of the same numbers. The genome size is the textbook estimate (k-mers from the valley on over the peak), not KAT's fit of distributions, whose method the pages read do not give; where the first rise after the errors is only a small bump on a long error tail the valley may be put after it. The default k of 27 is the manual's example, not KAT's documented default. Counting is in memory (not a human genome); filter, blob, cvg and the plots are not done.",
         tests: &[
             (
                 "src/seq/kmer/tests.rs",
@@ -262,7 +262,7 @@ pub const CHECKS: &[Check] = &[
         standard: Standard::Known,
         against: "Hand-made reads with each threshold at its limit; the README's own numbers (a read all of Q10 has the quality 90, a read of 5 kbp scores 50, a mean quality score of 60 with half the window quality scores 30); the keeping by a target and by a percentage checked against plain loops with whole-number sums on 3,000 random cases; trimming and splitting checked against a base-by-base reading on 4,000 random reads; the bases a reference covers checked against a search of every window; reads cut from assemblies on either strand; and simulated reads with a stated error rate, some with other sequence in the middle.",
         result: "On 3,000 simulated reads of 8.4 % mean error, keeping the best half of the bases by the score cut the mean error of what was kept to 5.5 % and raised the length N50 from 17.5 to 21.2 kb (5.0 % with a mean quality weight of 10); with the genome as the reference, --trim and --split 500 cut each of the 401 reads that carried 1,500 bases of other sequence in two, and none of them was among the best half. Every threshold keeps a read at its limit and drops it just past it, a read of one Phred score has exactly that quality, and a target or a percentage never keeps or throws out more than it says.",
-        limits: "Never run on real reads and never compared with Filtlong (GPL: only its README was read, and it gives no formulas, so the length score, the scaling of the mean quality, the combination into a score, the rule for the percentage, ties, the 3 sightings a short-read 16-mer needs and counting both strands are this program's own). FASTQ of four lines, Phred+33; compressed input only through the standard input (copied to a temporary file); no paired reads. A short-read reference is held as a table of 16-mers (ten to twenty bytes each). Of 142 deliberate breakages 135 were caught (7 only after tests were added), 3 cannot be seen (a fallback for 32-bit machines, a window equal to the read, either choice of the canonical k-mer) and 4 were lines that did nothing and were removed.",
+        limits: "Never run on real reads and never compared with Filtlong (GPL: only its README was read, and it gives no formulas, so the length score, the scaling of the mean quality, the combination into a score, the rule for the percentage, ties, the 3 sightings a short-read 16-mer needs and counting both strands are this program's own). FASTQ of four lines, Phred+33, packed with gzip or not; the standard input is copied to a temporary file; no paired reads. A short-read reference is held as a table of 16-mers (ten to twenty bytes each). Of 142 deliberate breakages 135 were caught (7 only after tests were added), 3 cannot be seen (a fallback for 32-bit machines, a window equal to the read, either choice of the canonical k-mer) and 4 were lines that did nothing and were removed.",
         tests: &[
             (
                 "src/seq/filtlong/tests.rs",
@@ -311,6 +311,138 @@ pub const CHECKS: &[Check] = &[
             (
                 "src/seq/filtlong/cli/tests.rs",
                 "every_option_is_read",
+            ),
+        ],
+    },
+    Check {
+        group: ALIGNMENT,
+        analysis: "Closing the gaps of scaffolds with long reads (after TGS-GapCloser)",
+        standard: Standard::Known,
+        against: "Sequences of random bases with runs of N put in them and reads cut from the truth on either strand, with and without errors; the paper's score worked out by hand; the limits on the reads that bridge, the stricter rule for a shorter fill, overlapping scaftigs and runs at the ends of a scaffold, each on its own.",
+        result: "With reads without errors the scaffold comes back as the genome it was cut from. In a sweep on 5 December 2026 (not in the suite) all 20 gaps of 500 to 1,500 bases were closed at 5, 10 and 20 times depth; without correction the filled bases were about 97, 92 and 87 % identical to the truth with about 3, 9 and 15 % errors in the reads.",
+        limits: "Never run on real data and never compared with TGS-GapCloser (GPL: only its paper and README were read; which alignments make a candidate, the rule for a fill that shortens a gap, --max_nread and --g_check are this program's own). Random sequences have no repeats, and gaps are mostly repeats: nothing here says what happens at one. No polishing; correction is off unless asked.",
+        tests: &[
+            (
+                "src/seq/gapclose/tests.rs",
+                "reads_without_errors_give_back_the_genome_whatever_the_n_say",
+            ),
+            (
+                "src/seq/gapclose/tests.rs",
+                "reads_with_errors_fill_the_gap_with_something_close_to_the_truth",
+            ),
+            (
+                "src/seq/gapclose/tests.rs",
+                "scaftigs_that_overlap_become_one_when_a_read_shows_it",
+            ),
+            (
+                "src/seq/gapclose/candidates/tests.rs",
+                "the_score_is_the_papers_formula_with_the_weights_a_and_b",
+            ),
+        ],
+    },
+    Check {
+        group: ALIGNMENT,
+        analysis: "Verifying a sequence against reads (as a sequencing service's report)",
+        standard: Standard::Known,
+        against: "Reads cut from made-up sequences: the sequence itself, with a substitution, deletion or insertion put in, rearranged (a tandem copy, an inserted element, a stretch turned round, a copy of a repeat gone), mixed, of low quality, round a circle across its start, and with errors.",
+        result: "The expected sample passes and each changed one fails, with the reason in the report. In a throwaway run on 5 December 2026 (not in the suite; 8 random 4 kb sequences a case, reads of 1,200 bases with up to 9 % errors) circles at 20 times depth passed but for one, circles and lines at 50 times or more all passed; below that, lines often failed, mostly for positions without enough reads.",
+        limits: "Never run on real reads or traces; the shares that fail a position are this program's own, set on made-up data. A mixture goes with the majority, and reads of something else do not count against the sample (5 good reads among 500 others pass, with a note). A change in the copies of a repeat that no read spans is not seen; long runs of a short repeat, repeats longer than the reads and expected sequences that share long stretches can fail a good sample.",
+        tests: &[
+            (
+                "src/seq/verify/tests.rs",
+                "reads_of_the_expected_sequence_pass_with_full_coverage_and_no_difference",
+            ),
+            (
+                "src/seq/verify/tests.rs",
+                "a_substitution_in_the_sample_is_a_difference_and_the_sequence_fails",
+            ),
+            (
+                "src/seq/verify/tests.rs",
+                "reads_that_break_off_fail_a_rearranged_sample",
+            ),
+            (
+                "src/seq/verify/tests.rs",
+                "a_short_repeat_copy_that_is_gone_is_not_taken_for_noise_where_the_mapper_cuts_the_reads",
+            ),
+            ("src/seq/verify/tests.rs", "good_noisy_reads_pass"),
+        ],
+    },
+    Check {
+        group: ALIGNMENT,
+        analysis: "Assembly statistics, coordinates, edits and format conversion (after gfastats)",
+        standard: Standard::Known,
+        against: "Small assemblies whose counts, N50 and its kin, gaps, graph numbers and AGP and BED coordinates were worked out by hand; FASTA, FASTQ, GFA 1 and GFA 2 read and written back; each editing instruction on a made-up assembly.",
+        result: "The numbers are those worked out by hand and the sequences come back through either GFA. On 5 December 2026 (not in the suite) the summary of a made-up FASTA file agreed with counts made by a separate script.",
+        limits: "gfastats was not run and its output was never compared with this program's. Not checked on real or large assemblies, which are held in memory whole. Where the output differs from gfastats on purpose is listed in docs/GFASTATS.md; the letters of a gap are written as N.",
+        tests: &[
+            (
+                "src/seq/gfastats/stats/tests.rs",
+                "the_summary_of_two_scaffolds_is_what_is_counted_by_hand",
+            ),
+            ("src/seq/gfastats/stats/tests.rs", "coordinates_in_agp_and_bed"),
+            (
+                "src/seq/gfastats/write/tests.rs",
+                "through_either_gfa_the_sequences_and_numbers_stay",
+            ),
+            (
+                "src/seq/gfastats/edit/tests.rs",
+                "join_uses_up_paths_given_whole_and_keeps_those_given_in_part",
+            ),
+            (
+                "src/seq/gfastats/cli/tests.rs",
+                "the_input_is_never_written_over",
+            ),
+        ],
+    },
+    Check {
+        group: SIGNALS,
+        analysis: "Read quality report (in the manner of fastp)",
+        standard: Standard::Known,
+        against: "A few reads written by hand, with the counts, N50, median, histograms, quality and bases by position, adapters and duplicates worked out by hand; reads without qualities; no reads.",
+        result: "The numbers and bins are as worked out.",
+        limits: "Not compared with fastp or FastQC, and no quality is judged (no pass or fail). Adapters are looked for only as the sequences given, in a long read only at its first and last 150 bases; duplicates are whole reads of exactly the same bases. All reads are held in memory.",
+        tests: &[
+            (
+                "src/seq/qc/tests.rs",
+                "the_counts_of_a_few_reads_are_exact",
+            ),
+            (
+                "src/seq/qc/tests.rs",
+                "n50_and_the_median_are_what_their_words_say",
+            ),
+            (
+                "src/seq/qc/tests.rs",
+                "an_adapter_is_found_in_the_reads_that_have_it_and_counted",
+            ),
+            (
+                "src/seq/qc/tests.rs",
+                "reads_with_the_bases_of_one_before_them_are_duplicates",
+            ),
+        ],
+    },
+    Check {
+        group: PIPELINES,
+        analysis: "Pipeline steps for reads, mapping, checking and gap closing",
+        standard: Standard::Known,
+        against: "Small made-up inputs run through the steps of a pipeline file: a verdict on a good and a changed sample, a folder of references named as the inputs, a reference file that changes, settings that cannot work.",
+        result: "Each step gives the answer expected of these inputs, a kept answer is not reused once its reference has changed, and a setting that cannot work is refused when the file is read.",
+        limits: "Only the wiring is checked here: what the numbers mean is under each analysis. Not run on real data; a workstation refuses a pipeline whose step names a file; the steps are not exported to Snakemake or Nextflow.",
+        tests: &[
+            (
+                "src/pipeline/seqsteps/tests.rs",
+                "verify_says_pass_or_fail_and_stops_the_pipeline_only_when_told_to",
+            ),
+            (
+                "src/pipeline/seqsteps/tests.rs",
+                "a_folder_gives_each_input_the_file_of_its_own_name",
+            ),
+            (
+                "src/pipeline/seqsteps/tests.rs",
+                "an_answer_is_kept_until_the_reference_file_changes",
+            ),
+            (
+                "src/pipeline/seqsteps/tests.rs",
+                "a_setting_that_does_not_fit_is_refused_by_name",
             ),
         ],
     },
@@ -624,6 +756,40 @@ pub const CHECKS: &[Check] = &[
             (
                 "src/ui/windows/aln_primers_tests.rs",
                 "the_consensus_opens_with_the_primers_as_features_in_the_right_places",
+            ),
+        ],
+    },
+    Check {
+        group: TREES,
+        analysis: "A tree from reads or assemblies by MinHash distances (after mashtree)",
+        standard: Standard::Known,
+        against: "The distance of the Mash tutorial's example; genomes simulated with a known share of changed bases or a known history; simulated reads with errors; the sketch against counting everything and sorting; one assembly written in four formats.",
+        result: "The tutorial's 0.0222766 for 456 of 1000 hashes at k = 21; distances within a fifth of the share of bases changed; the split of the history with full support by bootstrap and jackknife; reads of 30 times depth within 0.001 of their assembly once k-mers seen fewer than 5 times are left out.",
+        limits: "Neither mashtree nor Mash was run; the hash is not Mash's and the neighbour-joining is not QuickTree's, so the numbers are close to theirs but not the same. Never run on real reads or genomes; speed on large collections not measured.",
+        tests: &[
+            (
+                "src/seq/mashtree/sketch/tests.rs",
+                "the_distance_is_the_one_of_the_mash_tutorial",
+            ),
+            (
+                "src/seq/mashtree/sketch/tests.rs",
+                "the_distance_is_near_the_share_of_bases_changed",
+            ),
+            (
+                "src/seq/mashtree/sketch/tests.rs",
+                "the_bottom_is_the_same_as_counting_everything_in_any_order",
+            ),
+            (
+                "src/seq/mashtree/tests.rs",
+                "a_tree_of_genomes_with_a_known_history_has_its_split_and_support",
+            ),
+            (
+                "src/seq/mashtree/tests.rs",
+                "reads_are_filtered_by_how_often_a_k_mer_occurs",
+            ),
+            (
+                "src/seq/mashtree/tests.rs",
+                "one_assembly_gives_the_same_sketch_however_it_is_written",
             ),
         ],
     },

@@ -122,6 +122,33 @@ fn a_folder_is_a_scheme_named_for_it_and_its_files_are_found_by_name() {
     std::fs::write(other.join("abcZ.fa"), ">abcZ_1\nACGT\n").unwrap();
     std::fs::write(other.join("adk.fna"), ">adk_1\nGGGG\n").unwrap();
     assert_eq!(Scheme::load(&other).unwrap().name, "other");
+    // a packed file of alleles is read when there is no plain one, and passed over when there is
+    let packed = |text: &str| {
+        use std::io::Write;
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        e.write_all(text.as_bytes()).unwrap();
+        e.finish().unwrap()
+    };
+    std::fs::write(other.join("abcZ.tfa.gz"), packed(">abcZ_9\nTTTT\n")).unwrap();
+    std::fs::remove_file(other.join("adk.fna")).unwrap();
+    std::fs::write(
+        other.join("adk.fna.gz"),
+        packed(">adk_1\nGGGG\n>adk_2\nCCCC\n"),
+    )
+    .unwrap();
+    let mixed = Scheme::load(&other).unwrap();
+    // a packed file that is cut off is said to be unreadable, not to be missing
+    let whole = packed(">adk_1\nGGGG\n");
+    let kept = std::fs::read(other.join("adk.fna.gz")).unwrap();
+    std::fs::write(other.join("adk.fna.gz"), &whole[..whole.len() - 6]).unwrap();
+    let why = Scheme::load(&other).unwrap_err();
+    assert!(
+        why.contains("Could not read") && why.contains("adk.fna.gz"),
+        "{why}"
+    );
+    std::fs::write(other.join("adk.fna.gz"), kept).unwrap();
+    let alleles: Vec<usize> = mixed.loci.iter().map(|l| l.alleles.len()).collect();
+    assert_eq!(alleles, [1, 2]);
     // none, or several, say so
     let empty = dir.join("empty");
     std::fs::create_dir_all(&empty).unwrap();

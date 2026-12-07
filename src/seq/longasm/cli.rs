@@ -9,7 +9,7 @@ Usage: helixloom longasm [options] CORRECTED...
        helixloom longasm [options] --raw RAW...      (the raw reads are corrected first, as `helixloom correct` does)
 
   Assemble corrected long reads (nanopore) and join the contigs with the raw reads, after NECAT (Chen et al., Nature Communications 2021),
-  written from its paper (docs/ASSEMBLY.md). The reads are FASTA or FASTQ files (not compressed). The contigs are FASTA, circles marked
+  written from its paper (docs/ASSEMBLY.md). The reads are FASTA or FASTQ files (packed with gzip or not). The contigs are FASTA, circles marked
   circular=true. For plasmids and small genomes: everything is held in memory. NECAT was not run, and no accuracy is claimed.
 
   -o FILE               where to write the contigs (the standard output when left out)

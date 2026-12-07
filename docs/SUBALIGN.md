@@ -9,7 +9,7 @@ helixloom subalign -o reads.sam reference.fasta reads.fastq
 helixloom count -a genes.gtf reads.sam
 ```
 
-`REFERENCE` is FASTA; the reads are FASTA or FASTQ files (not compressed), **each read on its own**: pairs are not understood. Every read gives one
+`REFERENCE` is FASTA; the reads are FASTA or FASTQ files (packed with gzip or not), **each read on its own**: pairs are not understood. Every read gives one
 line, in the order of the reads (flag 4 when no place gets the votes). Reference and reads must be letters only (a space or a digit is refused,
 naming the sequence), and each reference sequence needs a name of its own and at least one base.
 

@@ -177,7 +177,7 @@ fn the_names_of_the_ways_to_resample_are_read_back() {
 
 #[test]
 fn a_list_of_bootstrap_files_is_read_with_paths_taken_from_its_folder() {
-    use super::bootstrap::read_list;
+    use super::bootstrap::{read_list, read_list_within};
     let dir = crate::pipeline::tools::work_folder("boot-list").expect("a folder");
     let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).expect("a file");
     write("g1.tre", "((A,B),(C,D));\n");
@@ -197,6 +197,26 @@ fn a_list_of_bootstrap_files_is_read_with_paths_taken_from_its_folder() {
     assert!(read_list(&dir.join("nope.txt"))
         .unwrap_err()
         .contains("Could not read the list"));
+    // the list and what it names may be packed with gzip
+    let packed = |name: &str, text: &str| {
+        use std::io::Write;
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        e.write_all(text.as_bytes()).expect("packed");
+        std::fs::write(dir.join(name), e.finish().expect("packed")).expect("a file");
+    };
+    packed("g3.tre.gz", "((A,D),(B,C));\n");
+    packed("packed.txt.gz", "g1.tre\ng3.tre.gz\n");
+    let texts = read_list(&dir.join("packed.txt.gz")).expect("the texts");
+    assert_eq!(texts, ["((A,B),(C,D));\n", "((A,D),(B,C));\n"]);
+    // packed files count for what they hold, one after another, not for what they take on the disk
+    let long = "((A,B),(C,D));\n".repeat(100);
+    packed("long1.tre.gz", &long);
+    packed("long2.tre.gz", &long);
+    std::fs::write(dir.join("long.txt"), "long1.tre.gz\nlong2.tre.gz\n").expect("a list");
+    let list = dir.join("long.txt");
+    assert_eq!(read_list_within(&list, 3000).expect("both fit").len(), 2);
+    let why = read_list_within(&list, 2999).unwrap_err();
+    assert!(why.contains("more than"), "{why}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

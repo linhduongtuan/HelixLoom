@@ -8,6 +8,7 @@ pub mod export;
 pub mod flow;
 pub mod install;
 pub mod predict;
+pub mod seqsteps;
 pub mod steps;
 pub mod tools;
 

@@ -10,7 +10,7 @@ helixloom variants [options] REFERENCE READS     VCF out; --consensus FILE, --de
 helixloom map -a [options] TARGET READS          SAM in place of PAF
 ```
 
-`REFERENCE` is FASTA. `READS` is FASTA or FASTQ (not compressed; mapped here with the mapper of `helixloom map`, with its base-level alignment), or
+`REFERENCE` is FASTA. `READS` is FASTA or FASTQ (packed with gzip or not; mapped here with the mapper of `helixloom map`, with its base-level alignment), or
 a SAM file (text, not BAM). A sequence is named by the first word of its header.
 
 ## What it does, and what it was written from

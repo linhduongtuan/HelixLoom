@@ -8,7 +8,7 @@ use std::path::Path;
 pub const USAGE: &str = "\
 Usage: helixloom dbg [options] READS...
 
-  Assemble short reads (FASTA or FASTQ, not compressed) with a de Bruijn graph, in the manner of SPAdes (Bankevich et al. 2012; docs/DEBRUIJN.md),
+  Assemble short reads (FASTA or FASTQ, packed with gzip or not) with a de Bruijn graph, in the manner of SPAdes (Bankevich et al. 2012; docs/DEBRUIJN.md),
   for plasmids and small genomes. Reads that come in pairs are used as reads that do not: -1 and -2 name the two files of a pair, -s one of
   unpaired reads, and files without a flag are reads too. What is written is the contigs, as FASTA, named NODE_<number>_length_<bases>_cov_<coverage>
   (to the standard output unless --fasta or -o says where), and with --gfa or -o the graph, as GFA. A summary of the work goes to the error output.

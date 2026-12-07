@@ -1,4 +1,4 @@
-//! Reads for the assembler: FASTA or FASTQ files (not compressed; several joined with commas), cut into the pieces that have only bases
+//! Reads for the assembler: FASTA or FASTQ files (packed with gzip or not; several joined with commas), cut into the pieces that have only bases
 //! that are known and good enough, since a k-mer with a base that is wrong or not known would be an error of the graph.
 
 use super::pack::Pack;
@@ -15,8 +15,8 @@ pub struct Read {
 pub fn load(spec: &str) -> Result<Vec<Read>, String> {
     let mut out = Vec::new();
     for path in spec.split(',').filter(|p| !p.is_empty()) {
-        let text =
-            std::fs::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))?;
+        let text = crate::seq::gzip::read_to_string(path)
+            .map_err(|e| format!("Could not read {path}: {e}"))?;
         match text.trim_start().chars().next() {
             Some('>') => out.extend(read_fasta(&text).into_iter().map(|(_, seq)| Read {
                 seq,

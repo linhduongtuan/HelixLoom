@@ -526,7 +526,8 @@ fn collect_splits(
     below
 }
 
-fn set_support(
+/// Writes on every inner branch under `node` what `counts` holds for its split (see `splits`).
+pub(crate) fn set_support(
     node: &mut Node,
     index: &HashMap<&str, usize>,
     total: usize,

@@ -10,7 +10,7 @@ pub const USAGE: &str = "\
 Usage: helixloom kat COMMAND [options] INPUT...
 
   K-mer analysis in the manner of KAT (Mapleson et al., Bioinformatics 2017), written from its paper and manual (docs/KAT.md). An
-  INPUT is a FASTA or FASTQ file (not compressed); several files that are to be one input are joined with commas: a.fq,b.fq.
+  INPUT is a FASTA or FASTQ file (packed with gzip or not); several files that are to be one input are joined with commas: a.fq,b.fq.
   k-mers are canonical (a k-mer and its reverse complement are one) and hold only A, C, G, T (U counts as T).
 
   hist INPUT...                 the spectrum: how many distinct k-mers occur once, twice ...; with the valley, the peak and the genome
@@ -101,10 +101,20 @@ fn parse(args: &[String]) -> Result<Args, String> {
 
 /// The sequences of an input: FASTA or FASTQ files, joined with commas.
 pub(crate) fn read_input(spec: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let paths: Vec<&str> = spec.split(',').filter(|p| !p.is_empty()).collect();
+    read_each(&paths, spec)
+}
+
+/// The sequences of one FASTA or FASTQ file, whatever its name holds.
+pub(crate) fn read_file(path: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    read_each(&[path], path)
+}
+
+fn read_each(paths: &[&str], spec: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut out = Vec::new();
-    for path in spec.split(',').filter(|p| !p.is_empty()) {
-        let text =
-            std::fs::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))?;
+    for path in paths {
+        let text = crate::seq::gzip::read_to_string(path)
+            .map_err(|e| format!("Could not read {path}: {e}"))?;
         let first = text.trim_start().chars().next();
         match first {
             Some('>') => out.extend(read_fasta(&text)),

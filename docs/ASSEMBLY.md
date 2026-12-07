@@ -9,7 +9,7 @@ helixloom longasm corrected.fasta --raw reads.fastq -o ...     assemble reads th
 helixloom longasm corrected.fasta                              assemble only
 ```
 
-The reads are FASTA or FASTQ files (not compressed). The contigs are FASTA, longest first, named `contig_1 length=N reads=R`, with
+The reads are FASTA or FASTQ files (packed with gzip or not). The contigs are FASTA, longest first, named `contig_1 length=N reads=R`, with
 `circular=true` after a circle; what happened to the reads is said on the standard error. In a pipeline file the step `longasm` does the same and can
 stand where `flye` stands (`docs/ROUTES.md`).
 

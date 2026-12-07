@@ -21,7 +21,7 @@ fn first_word(header: &str) -> String {
         .to_string()
 }
 
-/// The reads of the files of `spec` (FASTA or FASTQ, not compressed, joined with commas), bases in capitals.
+/// The reads of the files of `spec` (FASTA or FASTQ, packed with gzip or not, joined with commas), bases in capitals.
 pub fn load(spec: &str) -> Result<Vec<Read>, String> {
     let paths: Vec<&str> = spec.split(',').filter(|p| !p.is_empty()).collect();
     load_files(&paths)
@@ -32,8 +32,8 @@ pub fn load_files(paths: &[impl AsRef<str>]) -> Result<Vec<Read>, String> {
     let mut out = Vec::new();
     for path in paths {
         let path = path.as_ref();
-        let text =
-            std::fs::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))?;
+        let text = crate::seq::gzip::read_to_string(path)
+            .map_err(|e| format!("Could not read {path}: {e}"))?;
         out.extend(from_text(&text).map_err(|e| format!("{path}: {e}"))?);
     }
     if out.is_empty() {

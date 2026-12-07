@@ -125,7 +125,16 @@ none of them are used here. Every rule, default and number that came from ApE is
   with **ESMFold** (Lin et al. 2023, *Science* 379:1123; weights from `facebook/esmfold_v1`) through the Hugging Face
   `transformers` library (Apache-2.0) and PyTorch (BSD-style); none of them is included or installed by this program.
 
-Libraries (see `Cargo.toml`): `eframe` / `egui` (MIT or Apache-2.0), `png` (MIT or Apache-2.0), `rfd` (MIT),
+* **Assembly statistics and editing** (`src/seq/gfastats/`, `helixloom gfastats`): after gfastats (Formenti et al., *Bioinformatics* 2022;
+  github.com/vgl-hub/gfastats, MIT). Its README, list of instructions and parts of its source were read; no code was copied.
+
+* **A tree from reads or assemblies** (`src/seq/mashtree/`, `helixloom mashtree`): after mashtree (Katz et al., *Journal of Open Source
+  Software* 4(44):1762, 2019; github.com/lskatz/mashtree, GPL-3.0) and the MinHash distances of Mash (Ondov et al., *Genome Biology*
+  2016). Written from mashtree's README and paper and Mash's documentation; **no source of either was read** and neither was run.
+* **The package of a pipeline run** (`src/pipeline/flow/rocrate.rs`, `--crate`): follows the RO-Crate 1.3 specification and the Process
+  Run Crate profile 0.6 of the RO-Crate community (researchobject.org); no code of theirs is used. SHA-256 is written from FIPS 180-4. `helixloom pipeline reproduce` (`src/pipeline/flow/reproduce.rs`) reads the same packages back.
+
+Libraries (see `Cargo.toml`): `eframe` / `egui` (MIT or Apache-2.0), `png` (MIT or Apache-2.0), `flate2` (MIT or Apache-2.0), `rfd` (MIT),
 `candle-core` (Apache-2.0 or MIT).
 The text is set in **Inter** 4.1 (© The Inter Project Authors, github.com/rsms/inter) and the sequences and code in
 **JetBrains Mono** 2.304 (© The JetBrains Mono Project Authors, github.com/JetBrains/JetBrainsMono), both under the SIL Open

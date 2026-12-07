@@ -16,7 +16,9 @@ step species
 
 * The first line is the format and its version (a file of a later version is refused, with what to do).
 * `input:` is what each file of the folder holds: `sequences` (FASTA, not aligned), `alignment` (FASTA, rows of one length) or
-  `trees` (Newick), or `gfa` (an uncompressed GFA assembly graph), or `reads` (FASTQ, names ending in `.fastq` or `.fq`).
+  `trees` (Newick), or `gfa` (a GFA assembly graph), or `reads` (FASTQ, names ending in `.fastq` or `.fq`). A file of any of these may be packed with gzip, with `.gz`
+  after its ending (`reads.fastq.gz`); when the plain file is there too, only the plain one is read. A workflow export does not take packed files.
+  What a step can end with besides these is `sam`, `vcf` and `report` (below).
 * `step NAME key=value …` are the steps, in order. A line that starts with `#` is a comment (a `#` after something is not).
 
 | Step | Takes | Gives | Settings |
@@ -26,6 +28,7 @@ step species
 | `species` | trees | tree | none (the ASTRAL method: `helixloom astral --help`) |
 | `gfa-inspect` | gfa | graph-summary | none. Produces the same six metrics as `helixloom gfa inspect`. |
 | `trim`, `filter`, `assemble`, `hybrid`, `flye`, `longasm`, `concatemer`, `circularize`, `rotate`, `medaka` | reads, gfa or sequences | reads, gfa or sequences | the assembly routes: see `docs/ROUTES.md`. |
+| `qc`, `filtlong`, `map`, `variants`, `verify`, `verify-assembly`, `gapclose` | reads or sequences | report, reads, sam, vcf or sequences | reads, mapping and checking: below. |
 
 Each step must take what the one before gives; the file is refused otherwise, saying which step. **A tree made for each file is
 gathered into the list of trees that `species` takes**, so the steps before the first one that takes trees are done for each file
@@ -33,6 +36,31 @@ of the folder (on all the cores at once) and the rest once. `engine=mafft` and `
 installed the step fails and says so, rather than quietly using the built-in engine and giving other answers. `bootstrap` with the
 built-in search is refused for the same reason, and with `iqtree` it must be 0 or at least 1000 (IQ-TREE's ultrafast bootstrap makes at
 least 1000, so a smaller number would not be what is run).
+
+### Steps for reads, mapping and checking
+
+Each is the library of a command of the program, with the command's defaults.
+
+| Step | Takes | Gives | Settings (the defaults) | The command |
+|------|-------|-------|-------------------------|-------------|
+| `qc` | reads | report | `format=html` (`text`, `tsv`, `json`) | `helixloom qc` (`docs/QC.md`) |
+| `filtlong` | reads | reads | `min-length`, `max-length`, `target-bases` (sizes such as `20kb`), `min-mean-q`, `min-window-q`, `keep-percent` (each `none`), `window-size=250`, `length-weight=1`, `mean-q-weight=1`, `window-q-weight=1`, `ref=` (empty; an assembly to judge by), `trim=no`, `split=none` | `helixloom filtlong` (`docs/FILTLONG.md`) |
+| `map` | reads | sam | `ref=PATH` (required) | `helixloom map -a` (`docs/MAP.md`, `docs/VARIANTS.md`) |
+| `variants` | reads | vcf | `ref=PATH` (required), `min-depth=5`, `min-quality=20` | `helixloom variants` (`docs/VARIANTS.md`) |
+| `verify` | reads | report | `ref=PATH` (required: the expected sequence), `circular=no`, `min-depth=5`, `min-coverage=100`, `max-differences=0`, `end-margin=30`, `format=text` (`tsv`, `json`), `on-fail=report` (`stop`) | `helixloom verify` (`docs/VERIFY.md`) |
+| `verify-assembly` | sequences | report | as `verify`, without `min-depth` | the same, for assembled sequences |
+| `gapclose` | sequences | sequences | `reads=PATH` (required), `tgstype=ont` (`pb`), `min-idy=auto`, `min-match=auto`, `max-candidate=10`, `min-nread=1`, `max-nread=-1`, `correct=no`, `g-check=no` | `helixloom gapclose` (`docs/GAPCLOSE.md`) |
+
+* `ref=` and `reads=` name a file, or a **folder** that holds, for each input file, a file of the same name before the dot (as the assembly routes
+  do). A path in a pipeline file has no space in it. The key of a kept answer holds a checksum of that file.
+* A **report** is written with the ending of its form (`.html`, `.txt`, `.tsv`, `.json`), a `map` answer as `.sam`, a `variants` answer as `.vcf`,
+  with `--out` or `--out-dir`. No step takes a report, a SAM or a VCF: such a step ends its pipeline.
+* **`verify` says PASS or FAIL in its note and in the report, and the step itself succeeds either way.** With `on-fail=stop` a FAIL fails the
+  step, so the run exits with 1 and no report is written for that file.
+* A setting that cannot work (`max-length` below `min-length`, `min-nread=0`, and so on) is refused when the pipeline file is read, before
+  anything runs. `filtlong` **fails** a file of which it keeps no read, instead of handing an empty one on.
+* A pipeline with a step that reads a file named in its settings (`ref=`, `reads=`) **runs on this computer only**: a workstation refuses it,
+  because it would look for that name on its own disk.
 
 ### The cache, and resuming
 
@@ -68,6 +96,69 @@ folder and the cache folder, and run. The page lists what each step did (run now
 copied or drawn in Trees. **The run that the page shows is kept with your session** (18 November 2026), in either mode of the page, with its
 record: the next start offers it again with the open sequences (`docs/WEB.md`, *What the page keeps*). The folder and the cache folder are not
 kept with it: choose them again to run again.
+
+### A package of a run (RO-Crate)
+
+```bash
+helixloom pipeline run loci.txt ./loci --crate ./species-run
+```
+
+`--crate DIR` writes, besides what the run does anyway, a folder that holds the run, to keep or to hand on: an
+[RO-Crate](https://www.researchobject.org/ro-crate/) 1.3 that says it follows the Process Run Crate profile 0.6 (written from the two
+specifications, December 2026). `DIR` must not exist or be empty: nothing in it is ever written over.
+
+| In the folder | What it is |
+|---|---|
+| `inputs/` | the files that were run, byte for byte (a packed one stays packed) |
+| `pipeline/` | the pipeline file |
+| `side/stepN/` | the file that step N is set to read besides its input (`ref=`, `reads=`, `genes=`, `long=`); when the setting names a folder, its files are under `side/stepN/folder/`, one for each input, as its name is, and not one that is not there |
+| `outputs/`, `result.*` | what `--out-dir` and `--out` would write: each input's answer, and that of the steps done once on all |
+| `run.log` | every step, one to a line, with what made its answer and whether it came from the cache |
+| `ro-crate-metadata.json` | every file with its size and **SHA-256**, HelixLoom's version and those of the programs the pipeline names that are installed (MAFFT, IQ-TREE, Flye, Medaka), and the run: when it began and ended, what it was given and made, and whether a step failed |
+
+* The input and side files are summed before the run and again when the package is written. **One that changed meanwhile is a fault**, and no
+  package is written.
+* A run with failed steps is packaged too, and marked as failed: the metadata names the input and the step of each (the first ten), and
+  `run.log` says why. A run that could not start (a file that cannot be read) is not.
+* The side files and the programs are those that the pipeline **names**: a step that did not run, as one before it failed on that input,
+  still has its files in the package and its program in the metadata.
+* **Names that differ only in their capital letters** (`a.fa` and `A.fa`) are refused, before the run starts: a computer that does not tell
+  them apart (macOS, Windows) would keep one of them, and a package is to be handed on.
+* `--out`, `--out-dir` and `--cache` may not point into `DIR`. `--out-dir` may point into the input folder: the package is written first.
+* `ro-crate-metadata.json` is written last: a folder without it is not a whole package (a full disk).
+* **Look at it before you hand it on.** It holds your data, and the pipeline file and the notes in `run.log` may hold paths of your computer
+  (the metadata file itself names none: not in the failures either). The pipeline file is as it was run, with the paths of the computer
+  that ran it: `helixloom pipeline reproduce` (below) points them at the copies under `side/` for you.
+* **No licence and no author are written** (the profile says they should be): add them if you publish it.
+* **Not checked with any RO-Crate validator or reader.** The tests read the metadata back and compare every size and sum with the files.
+  The tool results that stay inside a step (an alignment of a locus that a later step used) are not kept. The window and the workstation do
+  not write a package, and neither does `export`.
+
+### Running a package again
+
+```bash
+helixloom pipeline reproduce ./species-run [--out-dir ./again]
+```
+
+Reads a package that `--crate` wrote, **runs its pipeline again** on the inputs it holds, and says whether every output is **the same** as the
+package's (the SHA-256 that the metadata gives for it). *Reproduced* exits 0; a difference, or a package that is not as it was written, exits 1.
+
+* **The package is checked first**, before anything runs, and it may come from anyone: every file the metadata lists must be there, of the size
+  and with the SHA-256 it says; every file in the folder must be listed (a name that is not UTF-8 is refused); a place must be a plain relative
+  path to a plain file inside the folder (no `..`, no root, no drive, no link anywhere on the way), and the metadata file is one too. Anything
+  else is refused, with what is wrong (the first ten).
+* **Nothing on this computer is read besides the package**: a step set to read a file (`ref=`, `reads=`, `genes=`, `long=`) is given the copy
+  in `side/stepN/` (the folder `side/stepN/folder/` if the setting named a folder), and a setting whose file the package does not hold names a
+  place that is not there, so that the step fails as it did. The run is never taken from a cache.
+* It says each output that **differs** (`outputs/gene1.tre: DIFFERENT`), is in the package and was not made now, or was made now and is not in
+  the package, whether the package says the run failed and this one did, and, as notes, the programs (MAFFT, IQ-TREE, Flye, Medaka) and
+  HelixLoom itself when their versions are not what the package says. The log is not compared: it holds the time each step took.
+* `--out-dir DIR` writes what this run made (`DIR/outputs/…`, `DIR/result.*`), over what is there, to look at what differs; it may not be
+  inside the package, however it is spelled (`..` and links are followed to see where it leads).
+* **A different version of a program, or of HelixLoom, can give other outputs without anything being wrong** (a tree search, an alignment):
+  the notes say when that is so. **Tried on small runs on this computer only**; a package from another computer, or one with a program that is
+  not installed here (a step with `engine=mafft` fails then, and says so), was not tried. The inputs are read again from the package, so a big
+  run takes as long as the first.
 
 ### Evaluating a folder of assembly graphs
 

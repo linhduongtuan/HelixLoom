@@ -10,7 +10,7 @@ use super::clean_line;
 use super::tasks::{number, MAX_RESIDUES, MAX_SEQUENCES, MAX_TREES};
 use super::wire::{meta, Container};
 use crate::pipeline::flow::{
-    self as engine, Cache, ItemReport, Kind, Pipeline, Report, Status, StepReport, Value,
+    self as engine, Cache, ItemReport, Kind, Pipeline, Report, Status, Step, StepReport, Value,
 };
 use std::collections::HashSet;
 use std::path::Path;
@@ -118,6 +118,16 @@ impl FlowJob {
             );
         }
         let pipeline = Pipeline::parse(text)?;
+        if let Some(step) = pipeline
+            .steps
+            .iter()
+            .find(|s| matches!(s, Step::Seq(seq) if seq.reads_a_file()))
+        {
+            return Err(format!(
+                "The step {} reads a file named in its settings, and the workstation would look for that name on its own disk: run this pipeline on this computer.",
+                step.name()
+            ));
+        }
         let body = c.require("loci")?;
         if body.len() > MAX_LOCI_BYTES {
             return Err(format!(

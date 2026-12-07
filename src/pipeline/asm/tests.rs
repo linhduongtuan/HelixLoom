@@ -229,6 +229,11 @@ fn the_file_that_a_step_reads_is_the_one_named_or_the_one_in_the_folder_with_the
     };
     assert_eq!(by_folder.side_file("a").unwrap(), Some(d.join("a.fastq")));
     assert_eq!(by_folder.side_file("b").unwrap(), Some(d.join("b.fa")));
+    // a packed file is found when it is the only one, and never in place of a plain one, whatever its ending
+    std::fs::write(d.join("b.fastq.gz"), "").unwrap();
+    std::fs::write(d.join("p.fq.gz"), "").unwrap();
+    assert_eq!(by_folder.side_file("b").unwrap(), Some(d.join("b.fa")));
+    assert_eq!(by_folder.side_file("p").unwrap(), Some(d.join("p.fq.gz")));
     let e = by_folder.side_file("c").unwrap_err();
     assert!(
         e.contains("holds no file called c") && e.contains("fastq, fq, fasta, fa"),
@@ -301,6 +306,18 @@ fn the_routes_have_the_steps_of_their_papers_in_order() {
         ["flye", "concatemer", "circularize", "rotate", "medaka"]
     );
     assert_eq!(words("minion-reads"), ["filter"]);
+    assert_eq!(words("plasmid-check"), ["filtlong", "verify"]);
+    assert_eq!(
+        words("nanopore-checked"),
+        [
+            "flye",
+            "concatemer",
+            "circularize",
+            "rotate",
+            "medaka",
+            "verify-assembly"
+        ]
+    );
     assert_eq!(routes::named("plasmid-long").unwrap().input.word(), "gfa");
     // the numbers of the paper
     let p = routes::named("minion-reads").unwrap().to_text();

@@ -177,14 +177,30 @@ impl Scheme {
         };
         let text = std::fs::read_to_string(&table)
             .map_err(|e| format!("Could not read {}: {e}", table.display()))?;
+        // a file that is there and cannot be read is said, not taken for one that is not there
+        let unreadable = std::cell::RefCell::new(None);
         let fastas = |locus: &str| {
+            // every plain file comes before any packed one
             EXTENSIONS
                 .iter()
-                .map(|x| folder.join(format!("{locus}.{x}")))
+                .map(|x| format!("{locus}.{x}"))
+                .chain(EXTENSIONS.iter().map(|x| format!("{locus}.{x}.gz")))
+                .map(|file| folder.join(file))
                 .find(|p| p.is_file())
-                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|p| {
+                    crate::seq::gzip::read_to_string(&p)
+                        .map_err(|e| {
+                            let why = format!("Could not read {}: {e}", p.display());
+                            *unreadable.borrow_mut() = Some(why);
+                        })
+                        .ok()
+                })
         };
-        Scheme::from_texts(&name, &text, &fastas)
+        let scheme = Scheme::from_texts(&name, &text, &fastas);
+        match unreadable.into_inner() {
+            Some(why) => Err(why),
+            None => scheme,
+        }
     }
 
     /// The sequence type that has exactly these alleles (one id for each locus, in the order of `loci`), if there is one.

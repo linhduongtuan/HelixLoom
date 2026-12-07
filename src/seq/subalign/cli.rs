@@ -7,7 +7,7 @@ pub const USAGE: &str = "\
 Usage: helixloom subalign [options] REFERENCE READS...
 
   Align short reads (Illumina) to a reference by seed-and-vote, after the Subread aligner (Liao, Smyth and Shi, Nucleic Acids Research 2013),
-  written from its paper (docs/SUBALIGN.md). REFERENCE is FASTA; READS are FASTA or FASTQ files (not compressed), each read on its own (no
+  written from its paper (docs/SUBALIGN.md). REFERENCE is FASTA; READS are FASTA or FASTQ files (packed with gzip or not), each read on its own (no
   pairs). The answer is SAM, one line a read; its mapping quality is the paper's score, 0 to 200, divided by the number of places that are as
   good (their number is the tag NH). The whole read is aligned over the diagonals its subreads give, with gaps of up to -I bases; a tail that
   does not fit is clipped. Subread was not run, and no accuracy is claimed.

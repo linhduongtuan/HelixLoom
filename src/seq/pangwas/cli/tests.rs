@@ -13,6 +13,19 @@ fn folder(name: &str) -> PathBuf {
     dir
 }
 
+#[test]
+fn a_table_packed_with_gzip_is_read_as_the_plain_one() {
+    use std::io::Write;
+    let dir = folder("packed");
+    let plain = put(&dir, "a.csv", "x,y\n1,2\n");
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(b"x,y\n1,2\n").unwrap();
+    let gz = dir.join("a.csv.gz");
+    std::fs::write(&gz, e.finish().unwrap()).unwrap();
+    assert_eq!(read(&plain).unwrap(), read(gz.to_str().unwrap()).unwrap());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 fn put(dir: &Path, name: &str, text: &str) -> String {
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();

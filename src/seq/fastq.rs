@@ -182,7 +182,7 @@ impl Default for Cleaning {
 /// Where an adapter starts in a read (fastp's `trimBySequence`): the adapter slides along the read,
 /// beginning a few bases before it for a long adapter, needs four bases of overlap and may differ
 /// at one base in eight. A negative start means the read begins inside the adapter.
-fn adapter_start(read: &[u8], adapter: &[u8]) -> Option<isize> {
+pub(crate) fn adapter_start(read: &[u8], adapter: &[u8]) -> Option<isize> {
     const OVERLAP_REQUIRED: isize = 4;
     const ONE_MISMATCH_FOR_EACH: isize = 8;
     let (rlen, alen) = (read.len() as isize, adapter.len() as isize);

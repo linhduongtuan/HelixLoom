@@ -20,3 +20,37 @@ pub mod reads;
 pub mod sam;
 #[cfg(test)]
 pub(crate) mod sim;
+
+/// The differences between reads and a reference as VCF, and a line to each target about what was found: the mapping, the pileup and the
+/// calls together (what `helixloom variants` does, without the other files).
+pub fn call_reads(
+    targets: &[crate::seq::minimap::Named],
+    reads: &[reads::Read],
+    mapping: &crate::seq::minimap::Options,
+    filter: &pileup::Filter,
+    params: &call::Params,
+    sample: &str,
+) -> Result<(String, String), String> {
+    params.check()?;
+    let sam = mapped::map_to_sam(targets, reads, mapping)?;
+    let lengths: Vec<(String, usize)> = targets.iter().map(|(n, s)| (n.clone(), s.len())).collect();
+    let piles = pileup::pile(&lengths, &sam.records, filter);
+    let calls: Vec<call::Calls> = targets
+        .iter()
+        .zip(&piles)
+        .map(|((_, seq), p)| call::call_target(seq, p, params))
+        .collect();
+    let results: Vec<output::Target<'_>> = lengths
+        .iter()
+        .zip(&calls)
+        .map(|((name, length), calls)| output::Target {
+            name,
+            length: *length,
+            calls,
+        })
+        .collect();
+    Ok((
+        output::vcf(&results, sample, params),
+        output::summary(&results),
+    ))
+}

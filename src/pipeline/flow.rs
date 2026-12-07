@@ -16,6 +16,7 @@
 //! out are gathered, and the rest of the steps are done once on all of them.
 
 use super::asm::AsmStep;
+use super::seqsteps::SeqStep;
 use super::steps::{self, fasta_text, read_fasta, Aligned, Named};
 use super::tools::{self, Installed};
 use super::Available;
@@ -46,6 +47,12 @@ pub enum Kind {
     Trees,
     Gfa,
     GraphSummary,
+    /// Reads placed on reference sequences, as SAM.
+    Sam,
+    /// Differences from reference sequences, as VCF.
+    Vcf,
+    /// A report for a person or a program to read: HTML, text, tab-separated or JSON.
+    Report,
 }
 
 impl Kind {
@@ -58,6 +65,9 @@ impl Kind {
             Kind::Trees => "trees",
             Kind::Gfa => "gfa",
             Kind::GraphSummary => "graph-summary",
+            Kind::Sam => "sam",
+            Kind::Vcf => "vcf",
+            Kind::Report => "report",
         }
     }
 
@@ -70,9 +80,39 @@ impl Kind {
             Kind::Trees,
             Kind::Gfa,
             Kind::GraphSummary,
+            Kind::Sam,
+            Kind::Vcf,
+            Kind::Report,
         ]
         .into_iter()
         .find(|k| k.word() == word)
+    }
+}
+
+/// A report of a step: its text and the ending of the file it is written to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Document {
+    pub ext: &'static str,
+    pub text: String,
+}
+
+impl Document {
+    pub fn new(ext: &'static str, text: String) -> Document {
+        Document { ext, text }
+    }
+
+    /// A report that was kept as text: its ending follows from how this program's reports start.
+    fn kept(text: &str) -> Document {
+        let ext = if text.starts_with("<!doctype html") {
+            "html"
+        } else if text.starts_with('{') {
+            "json"
+        } else if text.starts_with("metric\t") || text.starts_with("target\t") {
+            "tsv"
+        } else {
+            "txt"
+        };
+        Document::new(ext, text.to_owned())
     }
 }
 
@@ -88,6 +128,9 @@ pub enum Value {
     /// Original graph text. The inspection step validates it and reports failures per input.
     Gfa(String),
     GraphSummary(gfa::Summary),
+    Sam(String),
+    Vcf(String),
+    Report(Document),
 }
 
 impl Value {
@@ -100,15 +143,32 @@ impl Value {
             Value::Trees(_) => Kind::Trees,
             Value::Gfa(_) => Kind::Gfa,
             Value::GraphSummary(_) => Kind::GraphSummary,
+            Value::Sam(_) => Kind::Sam,
+            Value::Vcf(_) => Kind::Vcf,
+            Value::Report(_) => Kind::Report,
         }
     }
 
-    /// FASTA for sequences, Newick for trees, GFA for graphs and tab-separated metrics for summaries.
+    /// FASTA for sequences, Newick for trees, GFA for graphs, tab-separated metrics for summaries, SAM, VCF, and a report as it is.
     pub fn to_text(&self) -> String {
         self.as_text().into_owned()
     }
 
-    /// Borrow raw GFA so hashing a graph does not need a second copy of it.
+    /// The ending of a file that holds this answer.
+    pub fn extension(&self) -> &'static str {
+        match self {
+            Value::Reads(_) => "fastq",
+            Value::Sequences(_) | Value::Alignment(_) => "fasta",
+            Value::Tree(_) | Value::Trees(_) => "tre",
+            Value::Gfa(_) => "gfa",
+            Value::GraphSummary(_) => "tsv",
+            Value::Sam(_) => "sam",
+            Value::Vcf(_) => "vcf",
+            Value::Report(report) => report.ext,
+        }
+    }
+
+    /// Borrow text that is already there (raw GFA, SAM, VCF, a report), so that hashing it does not need a second copy.
     pub fn as_text(&self) -> Cow<'_, str> {
         match self {
             Value::Reads(reads) => Cow::Owned(to_fastq(reads)),
@@ -117,7 +177,8 @@ impl Value {
             Value::Trees(all) => {
                 Cow::Owned(all.iter().map(|t| format!("{}\n", t.trim())).collect())
             }
-            Value::Gfa(text) => Cow::Borrowed(text),
+            Value::Gfa(text) | Value::Sam(text) | Value::Vcf(text) => Cow::Borrowed(text),
+            Value::Report(report) => Cow::Borrowed(&report.text),
             Value::GraphSummary(summary) => Cow::Owned(summary.to_tsv()),
         }
     }
@@ -155,6 +216,9 @@ impl Value {
             Kind::Trees => Value::Trees(trees()),
             Kind::Gfa => Value::Gfa(text.to_owned()),
             Kind::GraphSummary => Value::GraphSummary(gfa::Summary::from_tsv(text)?),
+            Kind::Sam => Value::Sam(text.to_owned()),
+            Kind::Vcf => Value::Vcf(text.to_owned()),
+            Kind::Report => Value::Report(Document::kept(text)),
         })
     }
 
@@ -175,6 +239,15 @@ impl Value {
             Value::Tree(_) => "a tree".to_string(),
             Value::Trees(all) => format!("{} trees", all.len()),
             Value::Gfa(_) => "an assembly graph".to_owned(),
+            Value::Sam(text) => format!(
+                "{} alignment records",
+                text.lines().filter(|l| !l.starts_with('@')).count()
+            ),
+            Value::Vcf(text) => format!(
+                "{} variants",
+                text.lines().filter(|l| !l.starts_with('#')).count()
+            ),
+            Value::Report(report) => format!("a {} report", report.ext),
             Value::GraphSummary(summary) => format!(
                 "{} segments, {} links, {} components",
                 summary.segments, summary.links, summary.components
@@ -197,6 +270,8 @@ pub enum Step {
     GfaInspect,
     /// A step of the assembly routes (`pipeline::asm`, `docs/ROUTES.md`).
     Asm(AsmStep),
+    /// A step for reads, alignments and sequences (`pipeline::seqsteps`).
+    Seq(SeqStep),
 }
 
 impl Step {
@@ -207,6 +282,7 @@ impl Step {
             Step::Species => "species",
             Step::GfaInspect => "gfa-inspect",
             Step::Asm(a) => a.name(),
+            Step::Seq(s) => s.name(),
         }
     }
 
@@ -217,6 +293,7 @@ impl Step {
             Step::Species => Kind::Trees,
             Step::GfaInspect => Kind::Gfa,
             Step::Asm(a) => a.takes(),
+            Step::Seq(s) => s.takes(),
         }
     }
 
@@ -226,6 +303,7 @@ impl Step {
             Step::Tree { .. } | Step::Species => Kind::Tree,
             Step::GfaInspect => Kind::GraphSummary,
             Step::Asm(a) => a.gives(),
+            Step::Seq(s) => s.gives(),
         }
     }
 
@@ -245,7 +323,40 @@ impl Step {
             ],
             Step::Species | Step::GfaInspect => Vec::new(),
             Step::Asm(a) => a.params(),
+            Step::Seq(s) => s.params(),
         }
+    }
+
+    /// The key of the setting that names a file or folder for the step to read besides its input (`ref`, `reads`, `genes`, `long`).
+    fn side_key(&self) -> Option<&'static str> {
+        match self {
+            Step::Asm(a) => a.side_key(),
+            Step::Seq(s) => s.side_key(),
+            _ => None,
+        }
+    }
+
+    /// What that setting says: a file, or a folder with a file for each input.
+    pub fn side_setting(&self) -> Option<String> {
+        let key = self.side_key()?;
+        self.params()
+            .into_iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v)
+    }
+
+    /// The step with the file or folder that its side setting names changed to `path`; a step that has no such setting is given back as it
+    /// is.
+    pub fn with_side(&self, path: &str) -> Result<Step, String> {
+        let Some(key) = self.side_key() else {
+            return Ok(self.clone());
+        };
+        let params: Vec<(String, String)> = self
+            .params()
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), if k == key { path.to_string() } else { v }))
+            .collect();
+        Step::parse(self.name(), &params)
     }
 
     fn parse(name: &str, params: &[(String, String)]) -> Result<Step, String> {
@@ -258,12 +369,15 @@ impl Step {
             "species" => Step::Species,
             "gfa-inspect" => Step::GfaInspect,
             other => {
-                return match AsmStep::parse(other, params)? {
-                    Some(step) => Ok(Step::Asm(step)),
-                    None => Err(format!(
-                        "there is no step called {other} (the steps are align, tree, species, gfa-inspect, trim, filter, assemble, hybrid, flye, concatemer, circularize, rotate and medaka)"
-                    )),
+                if let Some(step) = AsmStep::parse(other, params)? {
+                    return Ok(Step::Asm(step));
                 }
+                return match SeqStep::parse(other, params)? {
+                    Some(step) => Ok(Step::Seq(step)),
+                    None => Err(format!(
+                        "there is no step called {other} (the steps are align, tree, species, gfa-inspect, trim, filter, assemble, hybrid, flye, concatemer, circularize, rotate, medaka, qc, filtlong, map, variants, verify, verify-assembly and gapclose)"
+                    )),
+                };
             }
         };
         for (key, value) in params {
@@ -640,10 +754,10 @@ pub struct StepReport {
 impl StepReport {
     /// The program that made the answer of an align or a tree step, as its note names it (the note of a tree step goes on
     /// with the model, and either can end with why the answer was not kept). None for a step that failed, and for the
-    /// species and graph inspection steps, whose notes describe their results.
+    /// species, graph inspection, read and mapping steps, whose notes describe their results.
     pub fn program(&self) -> Option<&str> {
         if matches!(self.status, Status::Failed(_))
-            || matches!(self.step, Step::Species | Step::GfaInspect)
+            || matches!(self.step, Step::Species | Step::GfaInspect | Step::Seq(_))
         {
             return None;
         }
@@ -748,8 +862,16 @@ fn do_step(
     cache: Option<&Cache>,
     available: &Available,
 ) -> (StepReport, Option<Value>) {
-    if let Step::Asm(asm) = step {
-        return do_asm_step(step, asm, name, input, cache);
+    match step {
+        Step::Asm(asm) => {
+            let (context, work) = (|| asm.context(name), || asm.work(input, name));
+            return do_side_step(step, asm.ready(), context, input, cache, work);
+        }
+        Step::Seq(seq) => {
+            let (context, work) = (|| seq.context(name), || seq.work(input, name));
+            return do_side_step(step, Ok(()), context, input, cache, work);
+        }
+        _ => {}
     }
     let installed: Option<&Installed> = match step {
         Step::Align { mafft: true } => available.mafft.as_ref(),
@@ -812,14 +934,15 @@ fn do_step(
     }
 }
 
-/// A step of the assembly routes: like `do_step`, with the program it calls (if one) checked first, and what it reads besides its input
-/// (a file of long reads, of genes) in the key of its answer.
-fn do_asm_step(
+/// A step of the assembly routes or for reads: like `do_step`, with the program it calls (if one) checked first, and what it reads
+/// besides its input (a file of long reads, of genes, of a reference) in the key of its answer.
+fn do_side_step(
     step: &Step,
-    asm: &AsmStep,
-    name: &str,
+    ready: Result<(), String>,
+    context: impl FnOnce() -> String,
     input: &Value,
     cache: Option<&Cache>,
+    work: impl FnOnce() -> Result<(Value, String), String>,
 ) -> (StepReport, Option<Value>) {
     let report = |status, seconds, note: String| StepReport {
         step: step.clone(),
@@ -827,15 +950,15 @@ fn do_asm_step(
         seconds,
         note,
     };
-    if let Err(why) = asm.ready() {
+    if let Err(why) = ready {
         return (report(Status::Failed(why), 0.0, String::new()), None);
     }
-    let cache = cache.map(|c| (c, key(step, &asm.context(name), input)));
+    let cache = cache.map(|c| (c, key(step, &context(), input)));
     if let Some((value, note)) = cache.as_ref().and_then(|(c, key)| c.get(key, step.gives())) {
         return (report(Status::Cached, 0.0, note), Some(value));
     }
     let start = Instant::now();
-    match asm.work(input, name) {
+    match work() {
         Ok((value, note)) => {
             let saved = cache.map(|(c, key)| c.put(&key, &value, &note));
             let note = match saved {
@@ -1084,6 +1207,9 @@ pub fn extensions(kind: Kind) -> &'static [&'static str] {
         Kind::Tree | Kind::Trees => &["tre", "tree", "nwk", "newick", "nex"],
         Kind::Gfa => &["gfa"],
         Kind::GraphSummary => &["tsv"],
+        Kind::Sam => &["sam"],
+        Kind::Vcf => &["vcf"],
+        Kind::Report => &["html", "txt", "tsv", "json"],
     }
 }
 
@@ -1094,15 +1220,19 @@ fn short_name(p: &Path) -> String {
     )
 }
 
-/// The files of `dir` that a pipeline taking `kind` reads (by the ending of the name), in no order.
+/// The files of `dir` that a pipeline taking `kind` reads (by the ending of the name), in no order. A file may be packed with gzip
+/// (`.gz` after its ending); when the plain file is there too, only the plain one is read.
 fn accepted_files(dir: &Path, kind: Kind) -> std::io::Result<Vec<PathBuf>> {
     let extensions = extensions(kind);
     Ok(std::fs::read_dir(dir)?
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
+            let bare = crate::seq::gzip::without_gz(p);
             p.is_file()
-                && p.extension()
+                && (bare == *p || !bare.is_file())
+                && bare
+                    .extension()
                     .and_then(|x| x.to_str())
                     .is_some_and(|x| extensions.contains(&x.to_ascii_lowercase().as_str()))
         })
@@ -1150,6 +1280,19 @@ pub fn folder_stamp(dir: &Path, kind: Kind) -> Option<Stamp> {
     })
 }
 
+/// The one input of a run on a single file: its name (with no `.gz` and no ending) and what it holds.
+pub fn read_file(path: &Path, kind: Kind) -> Result<(String, Value), String> {
+    let text = crate::seq::gzip::read_to_string(path)
+        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    let name = crate::seq::gzip::without_gz(path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("input")
+        .to_string();
+    let value = Value::from_text(kind, &text).map_err(|w| format!("{}: {w}", path.display()))?;
+    Ok((name, value))
+}
+
 /// The named inputs in a folder, sorted by filename. GFA files retain their original text for the inspection step.
 pub fn read_folder(dir: &Path, kind: Kind) -> Result<Vec<(String, Value)>, String> {
     let mut files =
@@ -1157,7 +1300,7 @@ pub fn read_folder(dir: &Path, kind: Kind) -> Result<Vec<(String, Value)>, Strin
     files.sort();
     if files.is_empty() {
         return Err(format!(
-            "{} holds no file of {} (the names end in {}).",
+            "{} holds no file of {} (the names end in {}, with or without .gz).",
             dir.display(),
             kind.word(),
             extensions(kind).join(", ")
@@ -1165,7 +1308,7 @@ pub fn read_folder(dir: &Path, kind: Kind) -> Result<Vec<(String, Value)>, Strin
     }
     let mut seen: std::collections::HashMap<String, &PathBuf> = std::collections::HashMap::new();
     for path in &files {
-        let stem = path
+        let stem = crate::seq::gzip::without_gz(path)
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
@@ -1180,12 +1323,12 @@ pub fn read_folder(dir: &Path, kind: Kind) -> Result<Vec<(String, Value)>, Strin
     files
         .iter()
         .map(|path| {
-            let name = path
+            let name = crate::seq::gzip::without_gz(path)
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or("input")
                 .to_string();
-            let text = std::fs::read_to_string(path)
+            let text = crate::seq::gzip::read_to_string(path)
                 .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
             let value = if kind == Kind::Gfa {
                 Value::Gfa(text)
@@ -1199,6 +1342,8 @@ pub fn read_folder(dir: &Path, kind: Kind) -> Result<Vec<(String, Value)>, Strin
 
 pub mod cli;
 pub mod export;
+pub mod reproduce;
+pub mod rocrate;
 
 #[cfg(test)]
 pub(crate) mod tests;

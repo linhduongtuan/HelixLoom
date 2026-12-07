@@ -6,7 +6,7 @@ fn every_name_in_the_list_is_a_route_and_each_has_a_word_about_it() {
         assert!(named(name).is_some(), "{name}");
         assert!(about.len() > 20, "{name}");
     }
-    assert_eq!(NAMES.len(), 5);
+    assert_eq!(NAMES.len(), 7);
 }
 
 #[test]
@@ -15,6 +15,9 @@ fn the_long_read_route_names_the_files_the_documentation_names() {
     assert!(text.contains("rotate genes=start-genes.fasta"), "{text}");
     assert!(text.contains("medaka reads=reads"), "{text}");
     assert!(plasmid().to_text().contains("hybrid long=long-reads"));
+    for text in [plasmid_check().to_text(), nanopore_checked().to_text()] {
+        assert!(text.contains("ref=expected.fasta circular=yes"), "{text}");
+    }
 }
 
 #[test]

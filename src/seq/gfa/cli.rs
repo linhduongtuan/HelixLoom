@@ -10,7 +10,7 @@ Usage: helixloom gfa inspect FILE
        helixloom gfa segments FILE
        helixloom gfa segments -
 
-Read an uncompressed GFA 1 graph made of header, segment and link records.
+Read a GFA 1 graph made of header, segment and link records, packed with gzip or not.
 Use - to read standard input. Both commands write tab-separated output.
 
 inspect    Print six graph totals. Segment lengths include overlaps. A component is a
@@ -24,6 +24,7 @@ fn run_report(command: &str, input: &str) -> Result<(), String> {
         "-" => Box::new(io::stdin().lock()),
         path => Box::new(BufReader::new(File::open(path).map_err(|e| e.to_string())?)),
     };
+    let reader = crate::seq::gzip::reader(reader).map_err(|e| e.to_string())?;
     let mut output = BufWriter::new(io::stdout().lock());
     let output_error = |e: io::Error| format!("standard output: {e}");
     match command {

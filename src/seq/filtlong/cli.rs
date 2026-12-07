@@ -11,8 +11,8 @@ pub const USAGE: &str = "\
 Usage: helixloom filtlong [options] READS > filtered.fastq
 
   Filter long reads (Nanopore, PacBio) by length and quality, after Filtlong (Ryan Wick), written from its README (docs/FILTLONG.md). READS
-  is a FASTQ file, or - for the standard input (so that `zcat reads.fastq.gz | helixloom filtlong ... -` works; it is copied to a temporary
-  file, since the reads are read twice). What is kept goes to the standard output in the order it came, and what was done to the standard
+  is a FASTQ file packed with gzip or not, or - for the standard input (as in `cat *.fastq.gz | helixloom filtlong ... -`; it is copied to a
+  temporary file, since the reads are read twice). What is kept goes to the standard output in the order it came, and what was done to the standard
   error. A file is not held in memory, so a set of gigabases is no trouble. The scores are this program's own reading of the README, which
   does not give the formulas. Filtlong was not run, and no agreement with it is claimed.
 
@@ -33,7 +33,7 @@ Usage: helixloom filtlong [options] READS > filtered.fastq
   -a, --assembly FILE     a reference assembly, FASTA
   -1, --short_1 FILE      reference short reads, FASTQ or FASTA (a 16-mer must be seen 3 times); with -2 for the mate file
   -2, --short_2 FILE      the other short read file
-                          (a reference is read once and may be a pipe: -a <(zcat assembly.fa.gz); with one, FASTA reads are allowed
+                          (a reference is packed with gzip or not and, read once, may be a pipe; with one, FASTA reads are allowed
                           and come out as FASTA)
   --trim                  cut the bases at each end of a read that the reference does not support
   --split N               cut a read where N or more bases in a row are not supported (a size). A piece is named ID_START-END (from 1),
@@ -234,7 +234,7 @@ fn regular_file(path: &str) -> Result<(), String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("Could not read {path}: {e}"))?;
     if !meta.is_file() {
         return Err(format!(
-            "{path} is not a file, and the reads are read twice: give - to read them from the standard input (a pipe, or `zcat reads.fastq.gz | helixloom filtlong ... -`)."
+            "{path} is not a file, and the reads are read twice: give - to read them from the standard input (a pipe, as in `cat *.fastq.gz | helixloom filtlong ... -`)."
         ));
     }
     Ok(())
@@ -305,7 +305,7 @@ pub fn run_with(
         regular_file(&a.input)?;
         Input::Path(a.input.clone())
     };
-    // opening it finds a file that is compressed or is not reads
+    // opening it finds a file that cannot be unpacked or is not reads
     input.records()?;
     let reference = reference(&a)?;
     let verbose = a.verbose.then_some(err);

@@ -92,3 +92,28 @@ pub fn plain(reference: &[u8], from: usize) -> usize {
         })
         .expect("a plain place")
 }
+
+/// Reads for a sequence that is not a circle: `n` at random places, as `reads`, and 8 that begin and 8 that end where the sequence does (as
+/// reads from a primer do), because reads at random places cover the ends of a sequence thinly.
+pub fn covering(
+    sample: &[u8],
+    n: usize,
+    length: usize,
+    rate: f64,
+    quality: u8,
+    seed: u32,
+) -> Vec<Read> {
+    let mut out = reads(sample, n, length, rate, quality, seed);
+    let mut r = Rng::new(seed.wrapping_add(1000));
+    for i in 0..8 {
+        for (kind, from) in [("head", 0), ("tail", sample.len() - length)] {
+            let seq = noisy(&sample[from..from + length], rate, rate, rate, &mut r);
+            out.push(Read {
+                name: format!("{kind}{i}"),
+                qual: vec![quality; seq.len()],
+                seq,
+            });
+        }
+    }
+    out
+}

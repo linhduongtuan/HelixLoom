@@ -38,9 +38,14 @@ HelixLoom workstation server
   helixloom longasm READS...       assemble corrected long reads and join the contigs with the raw reads, after NECAT (`longasm --help`)
   helixloom subalign REF READS...  align short reads by seed-and-vote, after Subread: SAM out (`subalign --help`)
   helixloom filtlong READS         filter long reads by length and quality, after Filtlong: the best up to a target, FASTQ out (`filtlong --help`)
+  helixloom gapclose --scaff S ... close the gaps of scaffolds with long reads, after TGS-GapCloser: scaffolds and a details file out (`gapclose --help`)
+  helixloom verify EXPECTED READS  say PASS or FAIL for a sequence from reads: depth, positions not covered, differences (exit 2 on FAIL; `verify --help`)
+  helixloom qc READS...            a quality report on reads, as one page of HTML (or text, tsv, json): length, quality, bases, adapters (`qc --help`)
   helixloom pangwas -g G -t T      the genes that go with traits, from a gene presence/absence table, after Scoary (`pangwas --help`)
   helixloom dbg READS...           assemble short reads with a de Bruijn graph in the manner of SPAdes: contigs as FASTA, the graph as GFA (`dbg --help`)
   helixloom hybrid GRAPH.gfa LONG  join a short-read assembly graph with long reads in the manner of Unicycler (bridges, circles, start gene; `hybrid --help`)
+  helixloom gfastats ASSEMBLY [GENOMESIZE]  assembly statistics (N50, NG50, gaps, graph), coordinates, edits and format conversion, after gfastats (`gfastats --help`)
+  helixloom mashtree GENOME...     a tree from reads or assemblies by MinHash distances and neighbour-joining, after mashtree (`mashtree --help`)
   helixloom gfa inspect FILE       check a GFA assembly graph and print its segment, link and component counts (`gfa --help`)
   helixloom gfa segments FILE      list each GFA segment with its length, recorded depth, k-mer count and link count
   helixloom update [--download]    look for a later release of HelixLoom on GitHub and, if asked, save its file, checked (`update --help`)
@@ -793,16 +798,21 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         "kat" => crate::seq::kmer::cli::run(rest),
         "map" | "minimap" => crate::seq::minimap::cli::run(rest),
         "mlst" => crate::seq::mlst::cli::run(rest),
+        "mashtree" => crate::seq::mashtree::cli::run(rest),
         "variants" | "call" | "bcftools" => crate::seq::variants::cli::run(rest),
         "count" | "featurecounts" => crate::seq::count::cli::run(rest),
         "correct" | "necat" => crate::seq::correct::cli::run(rest),
         "pangwas" | "scoary" => crate::seq::pangwas::cli::run(rest),
         "subalign" | "subread-align" => crate::seq::subalign::cli::run(rest),
         "filtlong" => crate::seq::filtlong::cli::run(rest),
+        "gapclose" | "tgsgapcloser" => crate::seq::gapclose::cli::run(rest),
+        "verify" => crate::seq::verify::cli::run(rest),
+        "qc" => crate::seq::qc::cli::run(rest),
         "longasm" => crate::seq::longasm::cli::run(rest),
         "dbg" | "debruijn" | "spades" => crate::seq::debruijn::cli::run(rest),
         "hybrid" | "unicycler" => crate::seq::hybrid::cli::run(rest),
         "gfa" => crate::seq::gfa::cli::run(rest),
+        "gfastats" => crate::seq::gfastats::cli::run(rest),
         "pipeline" => crate::pipeline::flow::cli::main(rest),
         "tools" => tools_report(rest),
         "checks" => checks_report(rest),

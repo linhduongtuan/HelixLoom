@@ -13,7 +13,7 @@ pub const USAGE: &str = "\
 Usage: helixloom variants [options] REFERENCE READS
 
   The differences between reads and a reference, and the consensus, for a sample with one copy of the sequence (a plasmid, a bacterial
-  genome). REFERENCE is FASTA. READS is FASTA or FASTQ (not compressed; mapped here with the mapper of `helixloom map`) or a SAM file (not
+  genome). REFERENCE is FASTA. READS is FASTA or FASTQ (packed with gzip or not; mapped here with the mapper of `helixloom map`) or a SAM file (not
   BAM). The answer is a VCF with one haploid sample (docs/VARIANTS.md): the model is this program's own, and bcftools was not run.
 
   -o FILE            where to write the VCF (the standard output when left out)
@@ -136,7 +136,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
 /// A SAM file begins with a header line `@HD`, `@SQ`, `@RG`, `@PG` or `@CO` and a tab; a FASTQ read's name could begin with `@HD` but not
 /// continue with a tab.
 fn is_sam(path: &str, text: &str) -> bool {
-    path.to_ascii_lowercase().ends_with(".sam")
+    let name = path.to_ascii_lowercase();
+    name.strip_suffix(".gz").unwrap_or(&name).ends_with(".sam")
         || ["@HD\t", "@SQ\t", "@RG\t", "@PG\t", "@CO\t"]
             .iter()
             .any(|h| text.starts_with(h))
@@ -144,10 +145,12 @@ fn is_sam(path: &str, text: &str) -> bool {
 
 /// The reference, as targets with a name and the bases.
 fn reference(path: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let targets: Vec<(String, Vec<u8>)> = reads::load(path)?
-        .into_iter()
-        .map(|r| (r.name, r.seq))
-        .collect();
+    targets_of(reads::load(path)?)
+}
+
+/// The sequences of a reference as targets: each must have bases and a name of its own.
+pub(crate) fn targets_of(sequences: Vec<reads::Read>) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let targets: Vec<(String, Vec<u8>)> = sequences.into_iter().map(|r| (r.name, r.seq)).collect();
     for (i, (name, seq)) in targets.iter().enumerate() {
         if seq.is_empty() {
             return Err(format!("The reference sequence {name} has no bases."));
@@ -163,7 +166,7 @@ fn reference(path: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
 
 /// The alignments of the reads: mapped here, or read from a SAM file whose targets agree with the reference.
 fn alignments(a: &Args, targets: &[(String, Vec<u8>)]) -> Result<(Sam, bool), String> {
-    let text = std::fs::read_to_string(&a.reads)
+    let text = crate::seq::gzip::read_to_string(&a.reads)
         .map_err(|e| format!("Could not read {}: {e}", a.reads))?;
     if is_sam(&a.reads, &text) {
         if a.sam.is_some() {

@@ -295,6 +295,13 @@ fn the_extension_of_the_files_is_found_and_a_folder_that_has_two_is_refused() {
     );
     // trees are another set of endings
     assert!(wanted(Kind::Trees).unwrap_err().contains("no file"));
+    // a workflow does not take packed files; the packed copy of a plain file is not looked at
+    std::fs::remove_file(dir.join("c.fa")).expect("removed");
+    std::fs::write(dir.join("a.fasta.gz"), [0x1f, 0x8b]).expect("a file");
+    assert_eq!(wanted(Kind::Alignment).expect("a source").ext, "fasta");
+    std::fs::write(dir.join("d.fasta.gz"), [0x1f, 0x8b]).expect("a file");
+    let said = wanted(Kind::Alignment).unwrap_err();
+    assert!(said.contains("packed with gzip"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

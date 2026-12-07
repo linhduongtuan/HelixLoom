@@ -14,7 +14,7 @@ helixloom dbg -o DIR READS...              DIR/contigs.fasta and DIR/assembly_gr
 
 ## What it does
 
-1. **Reads** (FASTA or FASTQ, not compressed; `-1`, `-2` and `-s` all name reads, and a pair is used as two sets of reads that are not paired) are cut
+1. **Reads** (FASTA or FASTQ, packed with gzip or not; `-1`, `-2` and `-s` all name reads, and a pair is used as two sets of reads that are not paired) are cut
    into the runs of bases that are A, C, G or T (U as T) and, for FASTQ, of Phred quality 10 or more (`--min-qual`).
 2. **For each k** (default: those of 21, 33 and 55 that are not longer than the longest read; `-k 21,33,55` to choose, odd, rising, 3 to 63):
    the k-mers are counted, canonical (a k-mer and its reverse complement are one), on both strands; the graph of the k-mers is made and every
@@ -76,7 +76,7 @@ The command-line tests read back a segment written by `dbg` with depth 1.333333 
 the table matched an independent calculation for every row and column. The tests caught all 12 deliberate changes to table behavior,
 including counting a self-link twice, rounding a depth and printing rows before validation finished.
 
-The inspector reads uncompressed GFA 1 header, segment and link records. A link may precede its segments. Both orientations must be valid,
+The inspector reads (from a file packed with gzip or not) GFA 1 header, segment and link records. A link may precede its segments. Both orientations must be valid,
 and the number of bases the CIGAR consumes at each end must fit its known length. Sequence identity across an overlap is outside this check.
 The reader checks the header version when present and checks segment length (`LN`), k-mer count (`KC`) and depth (`DP`) tags. For other
 optional tags it checks the field structure and uniqueness only. Additional record types, including paths and walks, produce an error.
@@ -154,4 +154,4 @@ caught.
 * The depth filter removes any segment under the cutoff, as the manual's `--cov-cutoff` does, and not only the erroneous connections; a stretch of a
   true genome with locally low coverage is cut out. A short plasmid (under 200 bases) is taken as an isolated fragment and removed at the last k
   (`--isolated-length 0` keeps it).
-* Compressed reads, the Windows and Linux builds (not tried), and any interface other than the command line.
+* The Windows and Linux builds (not tried), and any interface other than the command line.

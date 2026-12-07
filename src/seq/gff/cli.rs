@@ -110,7 +110,7 @@ fn number(flag: &str, value: &str) -> Result<usize, String> {
 }
 
 fn read(path: &str) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))
+    crate::seq::gzip::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))
 }
 
 fn ids(path: &str) -> Result<HashSet<String>, String> {

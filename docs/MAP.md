@@ -10,7 +10,7 @@ helixloom map [options] TARGET READS        map the reads to the target, PAF out
 helixloom map -x ava-ont [options] READS    overlaps between the reads, each pair once
 ```
 
-`TARGET` and `READS` are FASTA or FASTQ files (not compressed; several files that are one input are joined with commas). A sequence is named by
+`TARGET` and `READS` are FASTA or FASTQ files (packed with gzip or not; several files that are one input are joined with commas). A sequence is named by
 the first word of its header.
 
 ## What it does
@@ -66,5 +66,5 @@ The values are minimap2's defaults as its manual page gives them (`-r` as its fi
 
 The SIMD kernel and the drop-off extension of the ends; splice mode; short reads, in pairs or not (`sr`); homopolymer-compressed minimizers
 (`-H`, for PacBio CLR); the other presets (`map-hifi`, `map-pb`, `asm5`, `asm10`, `asm20`, `lr:hq`); minimizers sampled from the frequent ones
-(`-e`); the `cs`, `MD`, `AS`, `ms`, `nn` and `rl` tags; supplementary alignments (`SA`); SAM output; compressed input; an index kept on disk;
+(`-e`); the `cs`, `MD`, `AS`, `ms`, `nn` and `rl` tags; supplementary alignments (`SA`); SAM output; an index kept on disk;
 and any claim of the same output as minimap2.

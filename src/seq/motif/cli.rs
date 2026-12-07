@@ -105,7 +105,7 @@ pub fn sites_table(found: &[Found], names: &[String]) -> String {
 }
 
 fn read(path: &str) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))
+    crate::seq::gzip::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))
 }
 
 fn write(path: &str, text: &str) -> Result<(), String> {

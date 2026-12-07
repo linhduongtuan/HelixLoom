@@ -156,8 +156,8 @@ fn counts(a: &Args, index: &Index<'_>) -> Result<(Vec<Tally>, bool), String> {
     let mut tallies = Vec::new();
     let mut seen = false;
     for path in &a.files {
-        let text =
-            std::fs::read_to_string(path).map_err(|e| format!("Could not read {path}: {e}"))?;
+        let text = crate::seq::gzip::read_to_string(path)
+            .map_err(|e| format!("Could not read {path}: {e}"))?;
         let sam = sam::parse(&text).map_err(|e| format!("{path}: {e}"))?;
         seen |= sam
             .records
@@ -174,7 +174,7 @@ fn write(path: &str, text: &str) -> Result<(), String> {
 
 fn run_inner(args: &[String]) -> Result<(), String> {
     let a = parse(args)?;
-    let text = std::fs::read_to_string(&a.annotation)
+    let text = crate::seq::gzip::read_to_string(&a.annotation)
         .map_err(|e| format!("Could not read {}: {e}", a.annotation))?;
     let annotation = annotation::parse(&text, &a.types, &a.attribute)
         .map_err(|e| format!("{}: {e}", a.annotation))?;

@@ -993,3 +993,35 @@ fn a_folder_of_reads_is_read_whether_its_files_end_in_fastq_or_fq() {
     assert_eq!(extensions(Kind::Reads), ["fastq", "fq"]);
     std::fs::remove_dir_all(&d).ok();
 }
+
+fn packed(text: &str) -> Vec<u8> {
+    use std::io::Write;
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(text.as_bytes()).unwrap();
+    e.finish().unwrap()
+}
+
+#[test]
+fn files_packed_with_gzip_are_read_by_the_name_under_the_gz_and_a_plain_twin_wins() {
+    let f = Folder::new();
+    std::fs::write(f.0.join("a.fasta.gz"), packed(">x\nACGT\n")).unwrap();
+    std::fs::write(f.0.join("notes.txt.gz"), packed("not read")).unwrap();
+    f.file("b.fasta", ">y\nAC\n");
+    // the packed copy of b says something else, and is passed over
+    std::fs::write(f.0.join("b.fasta.gz"), packed(">y\nGGGG\n")).unwrap();
+    let got = read_folder(&f.0, Kind::Sequences).unwrap();
+    let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["a", "b"]);
+    assert!(
+        got[0].1.to_text().contains("ACGT"),
+        "{}",
+        got[0].1.to_text()
+    );
+    assert!(!got[1].1.to_text().contains("GGGG"));
+    assert_eq!(folder_size(&f.0, Kind::Sequences).map(|s| s.0), Some(2));
+    // a file cut short is an error, not a shorter answer
+    let whole = packed(&format!(">z\n{}\n", "ACGT".repeat(500)));
+    std::fs::write(f.0.join("c.fasta.gz"), &whole[..whole.len() - 6]).unwrap();
+    let why = read_folder(&f.0, Kind::Sequences).unwrap_err();
+    assert!(why.contains("c.fasta.gz"), "{why}");
+}

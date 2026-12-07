@@ -23,8 +23,10 @@ mod map;
 mod paf;
 #[cfg(test)]
 pub(crate) mod sim;
-mod sketch;
+pub(crate) mod sketch;
 
+#[cfg(test)]
+pub(crate) use base::Base;
 pub(crate) use index::Index;
 pub(crate) use map::{map_read, Hit};
 use sketch::MAX_K;

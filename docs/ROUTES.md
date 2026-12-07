@@ -10,6 +10,8 @@ helixloom pipeline example plasmid-short > part1.txt        its first half: trim
 helixloom pipeline example plasmid-long > part2.txt         its second half: join the graph with the long reads
 helixloom pipeline example nanopore-plasmid > nanopore.txt  the NanoSeq route
 helixloom pipeline example minion-reads > minion.txt        the long-read selection of the multiplex-MinION route
+helixloom pipeline example plasmid-check > check.txt        nanopore reads against the expected plasmid: pass or fail
+helixloom pipeline example nanopore-checked > checked.txt   the NanoSeq route, ended by that check
 helixloom pipeline check plasmid.txt                        what it does, step by step
 helixloom pipeline run plasmid.txt ./short-reads --cache ./cache --out-dir ./plasmids
 ```
@@ -101,6 +103,18 @@ Unicycler mode or k it used and gives no barcode threshold.
 * Then **`plasmid-short`** (the Illumina reads of each barcode, the same name before the dot) and **`plasmid-long`** with `long=` the folder that `minion-reads` wrote.
   Pilon's polishing and the finishing by hand are not done.
 
+## Ending a route in a check against the expected plasmid
+
+A route that ends in sequences can be followed by `step verify-assembly ref=expected.fasta circular=yes` (`docs/PIPELINES.md`, `docs/VERIFY.md`),
+and reads alone can be checked with `step verify`. Two examples do so:
+
+* **`plasmid-check`**: `filtlong min-length=500`, then `verify ref=expected.fasta circular=yes`: does what was sequenced match what was designed?
+* **`nanopore-checked`**: route 2, then `verify-assembly ref=expected.fasta circular=yes`.
+
+Name your expected sequence in `ref=` (a folder holds one for each sample). The 500 bases of `plasmid-check` are this program's own choice, not
+from a paper: change it for small plasmids. **Neither route was run on real reads**; `nanopore-checked` was not run at all, since it needs Flye and
+Medaka.
+
 ## What was measured
 
 * The steps one by one, on reads and contigs made of random bases: the adapter, the quality tail, the minimum length, the selection of long reads by length and by
@@ -128,7 +142,8 @@ mapped to one copy of itself), and a target that the kept reads equal exactly (n
 * **Never run on real reads**; none of the three routes was compared with the program it follows. **Flye and Medaka were not run.** The numbers of route 2 are the roadmap's.
 * **Not exported**: a pipeline with one of these steps is refused by `pipeline export` (no Snakefile or main.nf is written for it), and the workstation reads the files named
   in the settings from its own disk, not from this computer's: run these pipelines here.
-* **No evaluation steps** (BUSCO, QUAST, read mapping) and no quality control of reads (FastQC, NanoStat); the names of the replicons say their length, depth and whether
+* **No BUSCO or QUAST.** There is a quality report of reads (`qc`), a mapping (`map`) and a check against an expected sequence (`verify`,
+  `verify-assembly`: `docs/PIPELINES.md`), none of which the published routes use; the names of the replicons say their length, depth and whether
   they are circles, and `gfa-inspect` counts the segments of a graph.
 * A sample is one file: paired files are joined first; the same name before the dot is how the long reads, the genes and the reads for Medaka are found.
 * The checks of a plasmid (`concatemer`, `circularize`) work on bases that match one for one, so a circle whose overlap has an insertion or a deletion in it is cut at a shorter one

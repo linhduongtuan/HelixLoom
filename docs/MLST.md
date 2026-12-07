@@ -95,5 +95,5 @@ notice**, because two hits touch exactly only by chance and no genome here makes
 * An end base that does not match may be left out of the stretch by the free overhang, so an allele with a changed base at its very end can be called
   partial where mlst might call it novel. A base `N` in a contig counts as a mismatch.
 * Only the first 8 candidates at a place are aligned. A genome with a locus several times over in different places is searched for each.
-* BLAST is not used, so the hits differ from mlst's in detail. No compressed input, GenBank or EMBL input, `--legacy`, `--info`, `--list`, `--fofn`,
+* BLAST is not used, so the hits differ from mlst's in detail. The files of alleles may be packed with gzip (`.gz` after their ending), the profile table not. No GenBank or EMBL input, `--legacy`, `--info`, `--list`, `--fofn`,
   threads, or a scheme download (that is yours to do).

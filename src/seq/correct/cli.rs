@@ -7,7 +7,7 @@ pub const USAGE: &str = "\
 Usage: helixloom correct [options] READS...
 
   Correct long noisy reads (nanopore) with the reads that overlap them, in two rounds, after NECAT (Chen et al., Nature Communications 2021),
-  written from its paper (docs/CORRECT.md). READS are FASTA or FASTQ files (not compressed). The answer is FASTA. For plasmids and small
+  written from its paper (docs/CORRECT.md). READS are FASTA or FASTQ files (packed with gzip or not). The answer is FASTA. For plasmids and small
   genomes: every read is held in memory. NECAT was not run, and its accuracy is not claimed.
 
   -o FILE             where to write the corrected reads (the standard output when left out)

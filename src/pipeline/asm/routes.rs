@@ -2,6 +2,7 @@
 
 use super::{AsmStep, Cut};
 use crate::pipeline::flow::{Kind, Pipeline, Step};
+use crate::pipeline::seqsteps::SeqStep;
 
 fn trim() -> Step {
     Step::Asm(AsmStep::Trim {
@@ -101,8 +102,46 @@ pub fn minion_reads() -> Pipeline {
     }
 }
 
+/// A step of `pipeline::seqsteps` with its settings as a pipeline file writes them.
+fn seq(name: &str, settings: &[(&str, &str)]) -> Step {
+    let settings: Vec<(String, String)> = settings
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect();
+    match SeqStep::parse(name, &settings) {
+        Ok(Some(step)) => Step::Seq(step),
+        other => unreachable!("the routes name steps that are there: {other:?}"),
+    }
+}
+
+/// The file of the expected plasmid that the checking routes name.
+const EXPECTED: (&str, &str) = ("ref", "expected.fasta");
+
+/// Nanopore reads of a plasmid against the sequence it should have: the reads selected, then the verification report.
+pub fn plasmid_check() -> Pipeline {
+    Pipeline {
+        name: "Check a plasmid: select the long reads, verify them against the expected sequence"
+            .into(),
+        input: Kind::Reads,
+        steps: vec![
+            seq("filtlong", &[("min-length", "500")]),
+            seq("verify", &[EXPECTED, ("circular", "yes")]),
+        ],
+    }
+}
+
+/// `nanopore_plasmid`, ended by the check of what was assembled against the expected plasmid.
+pub fn nanopore_checked() -> Pipeline {
+    let mut p = nanopore_plasmid();
+    p.name
+        .push_str(", then checked against the expected plasmid");
+    p.steps
+        .push(seq("verify-assembly", &[EXPECTED, ("circular", "yes")]));
+    p
+}
+
 /// The names `pipeline example` takes, with what each is.
-pub const NAMES: [(&str, &str); 5] = [
+pub const NAMES: [(&str, &str); 7] = [
     (
         "plasmid",
         "short and long reads to plasmids in one go (the Galaxy route without its human step)",
@@ -123,6 +162,14 @@ pub const NAMES: [(&str, &str); 5] = [
         "minion-reads",
         "select the long reads of each barcode (the multiplex-MinION route)",
     ),
+    (
+        "plasmid-check",
+        "nanopore reads against the expected plasmid: select them, then pass or fail",
+    ),
+    (
+        "nanopore-checked",
+        "the NanoSeq route, then the assembly checked against the expected plasmid",
+    ),
 ];
 
 /// The route with this name.
@@ -133,6 +180,8 @@ pub fn named(word: &str) -> Option<Pipeline> {
         "plasmid-long" => Some(plasmid_long()),
         "nanopore-plasmid" => Some(nanopore_plasmid()),
         "minion-reads" => Some(minion_reads()),
+        "plasmid-check" => Some(plasmid_check()),
+        "nanopore-checked" => Some(nanopore_checked()),
         _ => None,
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::pipeline::flow::tests::locus;
+use crate::pipeline::flow::Value;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -367,4 +368,130 @@ fn a_folder_of_long_reads_is_selected_and_written_as_fastq_named_after_each_file
     assert!(std::fs::read_to_string(f.0.join("out/barcode02.fastq"))
         .unwrap()
         .starts_with("@r\n"));
+}
+
+#[test]
+fn a_run_with_crate_writes_a_package_and_never_over_one() {
+    let f = Folder::new();
+    f.loci(2);
+    let command = format!(
+        "run {} {} --crate {}",
+        f.path("p.txt"),
+        f.path("loci"),
+        f.path("crate")
+    );
+    let (text, ok) = say(&words(&command));
+    assert!(ok, "{text}");
+    assert!(
+        text.contains("Wrote a package of the run (RO-Crate) to "),
+        "{text}"
+    );
+    for file in ["ro-crate-metadata.json", "inputs/gene1.fasta", "result.tre"] {
+        assert!(Path::new(&f.path("crate")).join(file).is_file(), "{file}");
+    }
+    let before = std::fs::read(Path::new(&f.path("crate")).join("run.log")).unwrap();
+    let why = work(&words(&command)).unwrap_err();
+    assert!(why.contains("is not an empty folder"), "{why}");
+    assert_eq!(
+        std::fs::read(Path::new(&f.path("crate")).join("run.log")).unwrap(),
+        before
+    );
+    // one file as the input
+    let one = format!(
+        "run {} {} --crate {}",
+        f.path("p.txt"),
+        f.path("loci/gene1.fasta"),
+        f.path("one")
+    );
+    // (whether a species tree comes of one locus is not the point here)
+    let (text, _) = say(&words(&one));
+    assert!(text.contains("Wrote a package"), "{text}");
+    assert!(Path::new(&f.path("one"))
+        .join("inputs/gene1.fasta")
+        .is_file());
+}
+
+#[test]
+fn what_a_run_writes_besides_the_package_is_kept_out_of_it_and_may_go_to_the_input() {
+    let f = Folder::new();
+    f.loci(2);
+    let run = |more: &str| {
+        format!(
+            "run {} {} --crate {} {more}",
+            f.path("p.txt"),
+            f.path("loci"),
+            f.path("crate")
+        )
+    };
+    // into the package: refused before anything is made, whatever the option
+    for more in [
+        format!("--out {}/answer.tre", f.path("crate")),
+        format!("--out-dir {}", f.path("crate")),
+        format!("--out-dir {}/outputs", f.path("crate")),
+        format!("--cache {}/cache", f.path("crate")),
+    ] {
+        let why = work(&words(&run(&more))).unwrap_err();
+        assert!(why.contains("is in the folder of the package"), "{why}");
+        assert!(!Path::new(&f.path("crate")).exists(), "{more}");
+    }
+    // into the folder of the input: not a change made while the run was on, as the package is written first
+    let (text, ok) = say(&words(&run(&format!(
+        "--out {}/answer.fasta",
+        f.path("loci")
+    ))));
+    assert!(ok, "{text}");
+    assert!(text.contains("Wrote a package"), "{text}");
+    assert!(Path::new(&f.path("loci/answer.fasta")).is_file());
+    assert!(!Path::new(&f.path("crate/inputs/answer.fasta")).exists());
+}
+
+#[test]
+fn reproduce_runs_a_package_again_and_says_whether_every_output_is_the_same() {
+    let f = Folder::new();
+    f.loci(2);
+    let (_, ok) = say(&words(&format!(
+        "run {} {} --crate {}",
+        f.path("p.txt"),
+        f.path("loci"),
+        f.path("crate")
+    )));
+    assert!(ok);
+    let (text, ok) = say(&words(&format!("reproduce {}", f.path("crate"))));
+    assert!(ok, "{text}");
+    assert!(text.contains("Reproduced: all "), "{text}");
+    // one file as the input
+    let (_, _) = say(&words(&format!(
+        "run {} {} --crate {}",
+        f.path("p.txt"),
+        f.path("loci/gene1.fasta"),
+        f.path("one")
+    )));
+    let (text, ok) = say(&words(&format!(
+        "reproduce {} --out-dir {}",
+        f.path("one"),
+        f.path("again")
+    )));
+    assert!(ok, "{text}");
+    assert!(text.contains("Wrote the "), "{text}");
+    assert!(Path::new(&f.path("again")).is_dir());
+    // what is written besides the package stays out of it
+    let why = work(&words(&format!(
+        "reproduce {} --out-dir {}/again",
+        f.path("crate"),
+        f.path("crate")
+    )))
+    .unwrap_err();
+    assert!(why.contains("is in the folder of the package"), "{why}");
+    // a package that is not as it was written exits 1, with what is wrong
+    std::fs::write(Path::new(&f.path("crate")).join("run.log"), "changed").unwrap();
+    let why = work(&words(&format!("reproduce {}", f.path("crate")))).unwrap_err();
+    assert!(why.contains("run.log is not as it was written"), "{why}");
+    for bad in [
+        "reproduce",
+        "reproduce a b",
+        "reproduce a --nope",
+        "reproduce a --out-dir",
+    ] {
+        assert!(work(&words(bad)).is_err(), "{bad}");
+    }
 }

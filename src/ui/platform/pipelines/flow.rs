@@ -186,6 +186,12 @@ impl FlowPage {
 
     /// How big the run is: its files, and the most bootstrap replicates a step of it asks for.
     pub fn weight(&self) -> Weight {
+        // a step that reads a file named in the pipeline can only run where that file is: the run is weighed as nothing, so that
+        // the automatic choice keeps it here
+        let reads_files = |s: &Step| matches!(s, Step::Seq(seq) if seq.reads_a_file());
+        if self.pipeline.steps.iter().any(reads_files) {
+            return Weight::default();
+        }
         let (files, bytes) = self.size.unwrap_or_default();
         let bootstrap = self
             .pipeline
@@ -269,6 +275,8 @@ pub struct FlowClicks {
     run: bool,
     copy: bool,
     to_trees: bool,
+    /// The file of the run (by its place in the report) whose answer is to be saved.
+    save_item: Option<usize>,
     /// What was pressed under the record of the run.
     made: made_ui::Asks,
 }
@@ -466,6 +474,44 @@ fn graph_summaries(ui: &mut Ui, look: &Look, report: &Report) {
     ui.add_space(design::CARD_GAP);
 }
 
+/// What each file gave, to be saved, when nothing was gathered into one answer. (Graph summaries have a table of their own.)
+fn item_answers(ui: &mut Ui, look: &Look, report: &Report, c: &mut FlowClicks) {
+    if !report.gathered.is_empty() {
+        return;
+    }
+    let mut answers = report
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(|(k, item)| match &item.output {
+            None | Some(engine::Value::GraphSummary(_)) => None,
+            Some(value) => Some((k, &item.name, value)),
+        })
+        .peekable();
+    if answers.peek().is_none() {
+        return;
+    }
+    design::titled_card(ui, look, "What each file gave", |ui| {
+        egui::Grid::new("flow_item_answers")
+            .striped(true)
+            .spacing([14.0, 3.0])
+            .show(ui, |ui| {
+                for (k, name, value) in answers {
+                    ui.label(format!("{name}.{}", value.extension()));
+                    if ui
+                        .small_button("Save…")
+                        .on_hover_text(format!("Save what {name} gave"))
+                        .clicked()
+                    {
+                        c.save_item = Some(k);
+                    }
+                    ui.end_row();
+                }
+            });
+    });
+    ui.add_space(design::CARD_GAP);
+}
+
 pub(super) fn results(ui: &mut Ui, look: &Look, page: &FlowPage, c: &mut FlowClicks) {
     let Some(report) = &page.report else {
         let message = if page.is_running() {
@@ -527,6 +573,7 @@ pub(super) fn results(ui: &mut Ui, look: &Look, page: &FlowPage, c: &mut FlowCli
             });
             ui.add_space(design::CARD_GAP);
             graph_summaries(ui, look, report);
+            item_answers(ui, look, report, c);
             design::titled_card(ui, look, "What each step did", |ui| {
                 egui::Grid::new("flow_steps")
                     .striped(true)
@@ -648,6 +695,17 @@ impl App {
             self.start_flow(ctx);
         }
         let page = &mut self.platform.pipelines.flow;
+        let item = c
+            .save_item
+            .and_then(|k| page.report.as_ref()?.items.get(k))
+            .and_then(|item| Some((&item.name, item.output.as_ref()?)));
+        if let Some((name, value)) = item {
+            let ask = dialog::FileDialog::new().set_title("Save the answer");
+            let file = format!("{name}.{}", value.extension());
+            if let Some(saved) = dialog::save_bytes(ask, &file, value.as_text().as_bytes()) {
+                page.message = saved.message;
+            }
+        }
         if c.copy {
             if let Some(engine::Value::Tree(newick)) =
                 page.report.as_ref().and_then(|r| r.output.clone())

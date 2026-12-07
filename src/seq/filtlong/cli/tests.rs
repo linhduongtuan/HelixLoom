@@ -293,13 +293,35 @@ fn short_reads_judge_the_reads_and_both_files_are_used_and_fasta_reads_come_out_
 }
 
 #[test]
+fn packed_reads_are_filtered_as_the_plain_ones_are() {
+    use std::io::Write;
+    let dir = folder("packed");
+    let text = fq("long", &genome(300, 1), 30) + &fq("short", &genome(50, 2), 30);
+    let plain = dir.join("reads.fastq");
+    std::fs::write(&plain, &text).unwrap();
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(text.as_bytes()).unwrap();
+    let gz = dir.join("reads.fastq.gz");
+    std::fs::write(&gz, e.finish().unwrap()).unwrap();
+    let kept = |path: &PathBuf| {
+        let (answer, out, _) = go(&["-l", "100", &path.to_string_lossy()], "");
+        answer.unwrap();
+        out
+    };
+    assert_eq!(kept(&gz), kept(&plain));
+    assert!(kept(&gz).starts_with("@long"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn files_that_cannot_be_used_are_named() {
     let dir = folder("faults");
+    // a file that begins as gzip does and is cut off: an error, and nothing written
     let gz = dir.join("reads.fastq.gz");
     std::fs::write(&gz, [0x1f, 0x8b, 8, 0, 0, 0]).unwrap();
     let (answer, out, _) = go(&[&gz.to_string_lossy()], "");
     let err = answer.unwrap_err();
-    assert!(err.contains("compressed") && err.contains("zcat"), "{err}");
+    assert!(err.contains("Could not read"), "{err}");
     assert!(out.is_empty());
     let reads = dir.join("fine.fastq");
     std::fs::write(&reads, fq("a", &genome(100, 1), 30)).unwrap();
@@ -481,7 +503,7 @@ fn every_option_is_in_the_help_at_the_head_of_a_line() {
     for said in [
         "copied to a temporary file",
         "keeps nothing",
-        "<(zcat",
+        "packed with gzip or not",
         "FASTA reads are allowed",
     ] {
         assert!(one_line.contains(said), "{said}");

@@ -8,14 +8,13 @@ window); this one is Filtlong's, with a score, a reference and cutting of reads.
 ```
 helixloom filtlong --min_length 1kb --keep_percent 90 --target_bases 500m reads.fastq > filtered.fastq
 helixloom filtlong -a assembly.fasta --trim --split 500 reads.fastq > cut.fastq
-zcat reads.fastq.gz | helixloom filtlong -1 short_1.fastq -2 short_2.fastq -p 90 - | gzip > filtered.fastq.gz
+helixloom filtlong -1 short_1.fastq.gz -2 short_2.fastq.gz -p 90 reads.fastq.gz | gzip > filtered.fastq.gz
 ```
 
 `READS` is a FASTQ file (or `-` for the standard input); what is kept goes to the standard output, **in the order of the input** (not by score),
 and a line about what was done to the standard error. A file is read twice and not held, so a set of gigabases needs only a few numbers for
 each read. The standard input is **copied to a temporary file** first (and removed at the end), since it too is read twice; a pipe or a
-process substitution given as READS is refused for that reason. Compressed input is refused with the way round it: reads through the standard
-input (`zcat … | helixloom filtlong … -`), and a reference, which is read once, as `-a <(zcat assembly.fa.gz)`. An option may be written
+process substitution given as READS is refused for that reason. Reads and references may be packed with gzip and are unpacked as they are read (the standard input too); the output is not packed. An option may be written
 `--option=value`, and `--` ends the options.
 
 | Option | Meaning | Default |

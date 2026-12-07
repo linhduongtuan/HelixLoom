@@ -16,6 +16,8 @@ cuda = ["gpu", "candle-core/cuda"]
 [dependencies]
 eframe = "0.36"
 png = "0.18"
+# gzip, as sequencing files and assemblies come (pure Rust, and already built for png)
+flate2 = "1"
 rfd = "0.17"
 # std::time that also works in a browser, where std's Instant and SystemTime panic (on other targets it is std's own)
 web-time = "1"

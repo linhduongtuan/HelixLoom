@@ -23,7 +23,7 @@ pub const USAGE: &str = "\
 Usage: helixloom map [options] TARGET [READS]
 
   Map reads to a reference, in the manner of minimap2 (Li, Bioinformatics 2018), written from its paper and manual (docs/MAP.md). TARGET and
-  READS are FASTA or FASTQ files (not compressed); several files that are to be one input are joined with commas. The answer is PAF.
+  READS are FASTA or FASTQ files (packed with gzip or not); several files that are to be one input are joined with commas. The answer is PAF.
 
   -x PRESET     map-ont (default: noisy long reads to a reference) or ava-ont (overlaps between reads: give one file, TARGET, which is
                 mapped to itself, each pair once)

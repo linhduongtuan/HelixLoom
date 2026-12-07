@@ -439,35 +439,23 @@ impl AsmStep {
         }
     }
 
+    /// The key of the setting that names that file or folder.
+    pub fn side_key(&self) -> Option<&'static str> {
+        match self {
+            AsmStep::Hybrid { .. } => Some("long"),
+            AsmStep::Medaka { .. } => Some("reads"),
+            AsmStep::Rotate { .. } => Some("genes"),
+            _ => None,
+        }
+    }
+
     /// The file that the step reads for the input called `name`: the file the setting names, or in the folder it names the file with the
     /// name of the input before its ending.
     pub fn side_file(&self, name: &str) -> Result<Option<PathBuf>, String> {
         let Some((setting, endings)) = self.side() else {
             return Ok(None);
         };
-        let path = Path::new(setting);
-        if path.is_file() {
-            return Ok(Some(path.to_path_buf()));
-        }
-        if path.is_dir() {
-            return endings
-                .iter()
-                .map(|e| path.join(format!("{name}.{e}")))
-                .find(|p| p.is_file())
-                .map(Some)
-                .ok_or_else(|| {
-                    format!(
-                        "{} holds no file called {name} with an ending of {} for {}",
-                        path.display(),
-                        endings.join(", "),
-                        self.name()
-                    )
-                });
-        }
-        Err(format!(
-            "{setting}, which {} is to read, is not a file or a folder",
-            self.name()
-        ))
+        find_side_file(self.name(), setting, endings, name).map(Some)
     }
 
     /// What is added to the key of an answer besides the step's settings and its input: a checksum of the side file (so that a changed
@@ -567,6 +555,39 @@ impl AsmStep {
     pub fn ready(&self) -> Result<(), String> {
         external::ready(self)
     }
+}
+
+/// The file that step `step` reads besides its input, for the input called `name`: the file that `setting` names, or, when it names a folder,
+/// the file of that folder whose name is `name` before its ending (one of `endings`).
+pub fn find_side_file(
+    step: &str,
+    setting: &str,
+    endings: &[&str],
+    name: &str,
+) -> Result<PathBuf, String> {
+    let path = Path::new(setting);
+    if path.is_file() {
+        return Ok(path.to_path_buf());
+    }
+    if path.is_dir() {
+        return endings
+            .iter()
+            // every plain file comes before any packed one, so that a packed copy left in a folder changes nothing
+            .map(|e| format!("{name}.{e}"))
+            .chain(endings.iter().map(|e| format!("{name}.{e}.gz")))
+            .map(|file| path.join(file))
+            .find(|p| p.is_file())
+            .ok_or_else(|| {
+                format!(
+                    "{} holds no file called {name} with an ending of {} (with or without .gz) for {step}",
+                    path.display(),
+                    endings.join(", ")
+                )
+            });
+    }
+    Err(format!(
+        "{setting}, which {step} is to read, is not a file or a folder"
+    ))
 }
 
 /// `name` with a word of what was found put after it, once.

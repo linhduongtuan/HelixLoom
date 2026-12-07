@@ -137,5 +137,10 @@ fn a_circle_is_turned_to_the_gene_and_a_line_is_not() {
     let r = rows(rotate(&input[..1], Some(&other)).unwrap().0);
     assert_eq!(r[0].0, "c circular=true");
     assert!(rotate(&input, None).unwrap_err().contains("no genes"));
+    // a comma in the name does not make it two files
+    let comma = d.join("genes,v2.fasta");
+    std::fs::copy(&genes, &comma).unwrap();
+    let r = rows(rotate(&input[..1], Some(&comma)).unwrap().0);
+    assert_eq!(r[0].0, "c circular=true rotated=true");
     std::fs::remove_dir_all(&d).ok();
 }

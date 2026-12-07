@@ -12,8 +12,8 @@ use crate::connect::{Fetcher, Reply};
 use std::path::{Path, PathBuf};
 
 pub mod cli;
-mod json;
-mod sha256;
+pub(crate) mod json;
+pub(crate) mod sha256;
 #[cfg(test)]
 mod tests;
 

@@ -5,7 +5,7 @@ use crate::pipeline::flow::Value;
 use crate::pipeline::steps::Named;
 use crate::seq::circular::{end_overlap, find_concatemer, Concatemer, Overlap};
 use crate::seq::hybrid::rotate::{rotate as turn, Options as RotateOptions};
-use crate::seq::kmer::cli::read_input;
+use crate::seq::kmer::cli::read_file;
 use std::path::Path;
 
 /// A contig that is several copies of one unit is cut to the first copy, and says `concatemer=N`.
@@ -74,7 +74,7 @@ pub fn circularize(
 
 /// A circle (one that says `circular=true`) is turned to start at the best match of the genes in `genes`, and says `rotated=true`.
 pub fn rotate(rows: &[Named], genes: Option<&Path>) -> Result<(Value, String), String> {
-    let genes = read_input(
+    let genes = read_file(
         &genes
             .ok_or("rotate has no genes to read")?
             .to_string_lossy(),

@@ -11,7 +11,7 @@ use crate::seq::hybrid::input;
 use crate::seq::hybrid::output::replicons;
 use crate::seq::hybrid::rotate::Options as RotateOptions;
 use crate::seq::hybrid::Mode;
-use crate::seq::kmer::cli::read_input;
+use crate::seq::kmer::cli::read_file;
 use std::path::Path;
 
 /// `21,33,55` as numbers: each odd, from 3 to 63, and rising.
@@ -91,7 +91,7 @@ pub fn hybrid(
 ) -> Result<(Value, String), String> {
     let long = long.ok_or("hybrid has no long reads to read")?;
     let graph = input::read(text, overlap)?.graph;
-    let reads = read_input(&long.to_string_lossy())?;
+    let reads = read_file(&long.to_string_lossy())?;
     let mut o = JoinOptions {
         mode: match mode {
             "conservative" => Mode::Conservative,

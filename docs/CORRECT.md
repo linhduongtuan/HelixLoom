@@ -7,7 +7,7 @@ long-read assembly, after Subread and NECAT" (`docs/ROADMAP.md` 2.10), made for 
 helixloom correct [options] READS...     FASTA out
 ```
 
-`READS` are FASTA or FASTQ files (not compressed); the corrected reads come out as FASTA, a summary on the standard error.
+`READS` are FASTA or FASTQ files (packed with gzip or not); the corrected reads come out as FASTA, a summary on the standard error.
 
 ## Where it comes from, and the licence
 

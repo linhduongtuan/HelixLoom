@@ -14,7 +14,7 @@ Usage: helixloom hybrid [options] GRAPH.gfa LONGREADS...
 
   Join the segments of a short-read assembly graph with long reads, in the manner of Unicycler (Wick et al. 2017; docs/HYBRID.md). GRAPH is a
   GFA (from `helixloom dbg`, or SPAdes) whose segments have their bases and depth, and whose links overlap by k-1 bases; LONGREADS are FASTA
-  or FASTQ files (not compressed). Each segment is given a number of copies from its depth and its links; the long reads that join two
+  or FASTQ files (packed with gzip or not). Each segment is given a number of copies from its depth and its links; the long reads that join two
   single-copy segments, directly or through repeats, make bridges, which are scored and put in, the best first; what is then unbranched
   is made one segment; circles are written once round. The replicons are written as FASTA, to the standard output unless --fasta or -o says
   where, and with --gfa or -o the graph, as GFA. A summary goes to the error output.
@@ -179,7 +179,7 @@ pub fn run(args: &[String]) -> i32 {
 
 fn run_inner(args: &[String]) -> Result<(), String> {
     let a = parse(args)?;
-    let text = std::fs::read_to_string(&a.graph)
+    let text = crate::seq::gzip::read_to_string(&a.graph)
         .map_err(|e| format!("Could not read {}: {e}", a.graph))?;
     let input = input::read(&text, a.overlap)?;
     let mut reads = Vec::new();

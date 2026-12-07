@@ -530,10 +530,13 @@ fn a_run_leaves_a_record_of_the_files_it_read_and_the_steps_and_says_when_the_fo
     // a file is added to the folder. The folder is not listed again at once (a frame must not list it every time)...
     std::fs::write(f.0.join("loci/gene4.fasta"), &on_disk).expect("a fourth file");
     let page = &app.platform.pipelines.flow;
-    let (inputs, now) = page.as_it_is(time + LOOK_AGAIN * 0.5);
+    // counted from the last listing: how many frames a run takes, and so how far behind the window's time it is, depends
+    // on how busy the machine is
+    let looked = page.looked.borrow().0;
+    let (inputs, now) = page.as_it_is(looked + LOOK_AGAIN * 0.5);
     assert!(made.changed_since(&inputs, &now).is_empty());
     // ...but a moment later it is, and the record says that the folder is no longer what was read
-    let (inputs, now) = page.as_it_is(time + LOOK_AGAIN);
+    let (inputs, now) = page.as_it_is(looked + LOOK_AGAIN);
     let changes = made.changed_since(&inputs, &now);
     assert_eq!(changes.len(), 1, "{changes:?}");
     assert!(
@@ -636,4 +639,46 @@ fn the_record_of_a_run_is_copied_and_running_again_brings_its_pipeline_back() {
     let page = &app.platform.pipelines.flow;
     assert!(page.report.is_some() && page.made.is_none());
     assert_eq!(page.ran_on, "this computer");
+}
+
+#[test]
+fn what_each_file_of_a_step_on_reads_gave_is_there_to_be_saved() {
+    let f = Folder::new();
+    std::fs::write(f.0.join("loci/s1.fastq"), "@r\nACGTACGTAC\n+\nIIIIIIIIII\n").unwrap();
+    let mut app = App::new(Startup::default());
+    app.workspace = Workspace::Pipelines;
+    app.platform.pipelines.mode = Mode::File;
+    let page = &mut app.platform.pipelines.flow;
+    page.load_text(
+        "helixloom-pipeline 1\nname: t\ninput: reads\nstep qc\n",
+        Path::new("qc.txt"),
+    );
+    page.folder = Some(f.0.join("loci"));
+    page.count_files();
+    let mut screen = Screen::new();
+    screen.settle(&mut app);
+    screen.click(&mut app, "Run pipeline");
+    finish(&mut app, &mut screen);
+    let text = screen.text();
+    for want in ["What each file gave", "s1.html", "Save…"] {
+        assert!(text.contains(want), "no \"{want}\":\n{text}");
+    }
+}
+
+#[test]
+fn a_run_that_reads_a_file_of_its_settings_is_weighed_as_nothing_so_that_it_stays_here() {
+    let f = Folder::new();
+    std::fs::write(f.0.join("loci/s1.fastq"), "@r\nACGTACGTAC\n+\nIIIIIIIIII\n").unwrap();
+    let weighed = |step: &str| {
+        let mut page = FlowPage::default();
+        page.load_text(
+            &format!("helixloom-pipeline 1\nname: t\ninput: reads\n{step}\n"),
+            Path::new("t.txt"),
+        );
+        page.folder = Some(f.0.join("loci"));
+        page.count_files();
+        page.weight()
+    };
+    assert_ne!(weighed("step qc"), Weight::default());
+    assert_eq!(weighed("step map ref=a.fa"), Weight::default());
 }

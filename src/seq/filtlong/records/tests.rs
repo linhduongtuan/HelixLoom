@@ -79,15 +79,29 @@ fn faults_are_named_with_their_record_and_stop_the_reading() {
     assert!(records.next().is_none());
 }
 
+fn packed(text: &str) -> Vec<u8> {
+    use std::io::Write;
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(text.as_bytes()).unwrap();
+    e.finish().unwrap()
+}
+
 #[test]
-fn compressed_input_is_refused_with_the_way_out() {
-    let err = Input::Bytes(vec![0x1f, 0x8b, 8, 0, 0])
+fn reads_packed_with_gzip_are_unpacked_on_the_way_member_after_member() {
+    let two = [packed("@a\nAC\n+\nII\n"), packed("@b\nGT\n+\nII\n")].concat();
+    let got: Vec<Record> = Input::Bytes(two)
         .records()
-        .err()
+        .unwrap()
+        .collect::<Result<_, _>>()
         .unwrap();
-    assert!(err.contains("compressed") && err.contains("zcat"), "{err}");
-    // the way out for a reference is told, too
-    assert!(err.contains("<(zcat"), "{err}");
+    assert_eq!(got.iter().map(|r| r.id()).collect::<Vec<_>>(), ["a", "b"]);
+    // cut short, it is an error: at the opening or at the record where it ends
+    let whole = packed(&"@r\nACGT\n+\nIIII\n".repeat(300));
+    let cut = Input::Bytes(whole[..whole.len() - 6].to_vec());
+    let outcome = cut
+        .records()
+        .and_then(|r| r.collect::<Result<Vec<Record>, String>>());
+    assert!(outcome.unwrap_err().contains("Could not read"));
 }
 
 #[test]
