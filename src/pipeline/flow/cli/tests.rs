@@ -185,6 +185,96 @@ fn clearing_the_cache_forgets_what_it_holds() {
 }
 
 #[test]
+fn pruning_the_cache_keeps_what_fits_and_what_was_used_lately() {
+    let f = Folder::new();
+    f.loci(2);
+    say(&[
+        "run".to_string(),
+        f.path("p.txt"),
+        f.path("loci"),
+        "--cache".to_string(),
+        f.path("c"),
+    ]);
+    let go = |rest: &str| {
+        let mut args = vec!["prune-cache".to_string(), f.path("c")];
+        args.extend(words(rest));
+        work(&args)
+    };
+    // nothing is too big or too old
+    let (text, ok) = go("--max-size 1g --older-than 30").unwrap();
+    assert!(ok && text.contains("Removed 0 answers"), "{text}");
+    assert!(text.contains("3 answers kept"), "{text}");
+    // room for part of it: the answers that go are named by how many and how big
+    let (text, _) = go("--max-size 1").unwrap();
+    assert!(text.contains("Removed 3 answers ("), "{text}");
+    assert!(text.contains("0 answers kept (0 bytes)"), "{text}");
+    let (text, _) = say(&["clear-cache".to_string(), f.path("c")]);
+    assert!(text.contains("Forgot 0 answers"), "{text}");
+    // one answer is said in the singular, and a size in kilobytes
+    let cache = Cache::open(&f.0.join("c")).unwrap();
+    let long = Value::Tree(format!("({},b);", "a".repeat(2000)));
+    cache.put("k", &long, "n").unwrap();
+    let (text, _) = go("--max-size 0").unwrap();
+    assert!(
+        text.contains("Removed 1 answer (2.") && text.contains(" kB)"),
+        "{text}"
+    );
+    assert!(text.contains("0 answers kept"), "{text}");
+}
+
+#[test]
+fn a_number_of_bytes_is_said_in_the_unit_it_rounds_to() {
+    for (n, said) in [
+        (0, "0 bytes"),
+        (999, "999 bytes"),
+        (1_000, "1.0 kB"),
+        (2_150, "2.1 kB"),
+        (999_949, "999.9 kB"),
+        (999_950, "1.0 MB"),
+        (999_949_999, "999.9 MB"),
+        (999_950_000, "1.0 GB"),
+        (12_345_000_000, "12.3 GB"),
+        (u64::MAX, "18446744073.7 GB"),
+    ] {
+        assert_eq!(bytes(n), said, "{n}");
+    }
+}
+
+#[test]
+fn pruning_asks_for_a_limit_that_makes_sense_and_a_folder_that_is_there() {
+    let f = Folder::new();
+    std::fs::create_dir_all(f.path("c")).unwrap();
+    let go = |rest: &str| {
+        let mut args = vec!["prune-cache".to_string()];
+        args.extend(
+            rest.split_whitespace()
+                .map(|w| w.replace("DIR", &f.path("c"))),
+        );
+        work(&args)
+    };
+    for (rest, said) in [
+        ("DIR", "--max-size or --older-than"),
+        ("DIR --max-size 12x", "is not a size"),
+        ("DIR --max-size", "needs a value"),
+        ("DIR --older-than 0", "number of days above 0"),
+        ("DIR --older-than -3", "number of days above 0"),
+        ("DIR --older-than soon", "number of days above 0"),
+        ("DIR --older-than inf", "number of days above 0"),
+        ("DIR --older-than 1e9", "number of days above 0"),
+        ("DIR --older-than nan", "number of days above 0"),
+        ("DIR --colour 1", "no option --colour"),
+        ("", "needs the folder of one cache"),
+        ("DIR DIR --max-size 1", "needs the folder of one cache"),
+        ("NOWHERE --max-size 1", "is not a folder"),
+    ] {
+        let why = go(rest).unwrap_err();
+        assert!(why.contains(said), "{rest:?}: {why}");
+    }
+    // a folder that was not there is not made by asking
+    assert!(!std::path::Path::new("NOWHERE").exists());
+}
+
+#[test]
 fn a_command_that_cannot_be_understood_says_why_and_no_command_gives_the_usage() {
     assert!(work(&words("run onlyone"))
         .unwrap_err()

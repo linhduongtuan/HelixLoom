@@ -672,7 +672,11 @@ impl Cache {
             return None;
         }
         let note = note_line.strip_prefix("note: ")?.to_string();
-        Value::from_text(kind, body).ok().map(|v| (v, note))
+        let hit = Value::from_text(kind, body).ok().map(|v| (v, note));
+        if hit.is_some() {
+            prune::used(&self.file(key));
+        }
+        hit
     }
 
     /// File an answer: written beside, then moved into place, so that no one reads half of it.
@@ -1342,6 +1346,7 @@ pub fn read_folder(dir: &Path, kind: Kind) -> Result<Vec<(String, Value)>, Strin
 
 pub mod cli;
 pub mod export;
+pub mod prune;
 pub mod reproduce;
 pub mod rocrate;
 

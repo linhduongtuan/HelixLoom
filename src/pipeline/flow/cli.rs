@@ -5,7 +5,9 @@ use super::reproduce::reproduce;
 use super::rocrate::{keep_apart, Package};
 use super::{available_for, read_file, read_folder, run, Cache, Pipeline, Report, Status};
 use crate::pipeline::asm;
+use crate::seq::filtlong::units::parse_size;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 pub const USAGE: &str = "\
 helixloom pipeline: pipelines as files of steps (`docs/PIPELINES.md`)
@@ -27,6 +29,9 @@ helixloom pipeline: pipelines as files of steps (`docs/PIPELINES.md`)
       an output differs
   helixloom pipeline clear-cache DIR
       forget what a cache holds
+  helixloom pipeline prune-cache DIR [--max-size SIZE] [--older-than DAYS]
+      forget the answers that were last used (made, or found again) more than DAYS days ago, then the least recently used until the
+      cache is no bigger than SIZE (for example 500m, 2g); other files in the folder are left alone
 
 --out FILE       write a single result (such as a species tree or one graph's summary) to FILE
 --out-dir DIR    write each input's result (tree, alignment, graph summary, reads, sequences, SAM, VCF or report) to DIR, named after
@@ -73,6 +78,57 @@ fn parse_run(args: &[String]) -> Result<Run, String> {
             crate_dir,
         }),
         _ => Err("run needs a pipeline file and an input folder (or file).".into()),
+    }
+}
+
+/// What `prune-cache` is asked: the folder, the most it may hold, and how long an answer may go unused.
+fn parse_prune(args: &[String]) -> Result<(PathBuf, Option<u64>, Option<Duration>), String> {
+    let (mut positional, mut max_size, mut older) = (Vec::new(), None, None);
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
+        match arg.as_str() {
+            "--max-size" => max_size = Some(parse_size(&value("--max-size")?)?),
+            "--older-than" => older = Some(parse_days(&value("--older-than")?)?),
+            flag if flag.starts_with("--") => return Err(format!("There is no option {flag}.")),
+            _ => positional.push(PathBuf::from(arg)),
+        }
+    }
+    let [dir] = positional.as_slice() else {
+        return Err("prune-cache needs the folder of one cache.".into());
+    };
+    if max_size.is_none() && older.is_none() {
+        return Err("prune-cache needs a limit: --max-size or --older-than (or both).".into());
+    }
+    if !dir.is_dir() {
+        return Err(format!("{} is not a folder.", dir.display()));
+    }
+    Ok((dir.clone(), max_size, older))
+}
+
+/// Days, as a number that is above 0 and not absurd, as a time.
+fn parse_days(text: &str) -> Result<Duration, String> {
+    let days = text.parse::<f64>().unwrap_or(f64::NAN);
+    if !(days > 0.0 && days <= 100_000.0) {
+        return Err(format!(
+            "--older-than wants a number of days above 0 (and not above 100,000), not '{text}'."
+        ));
+    }
+    Ok(Duration::from_secs_f64(days * 86_400.0))
+}
+
+/// A number of answers, in words.
+fn answers(n: usize) -> String {
+    format!("{n} answer{}", if n == 1 { "" } else { "s" })
+}
+
+/// A number of bytes as people read it (a thousand to the kilo, as `--max-size` takes it).
+fn bytes(n: u64) -> String {
+    match n {
+        0..=999 => format!("{n} bytes"),
+        1_000..=999_949 => format!("{:.1} kB", n as f64 / 1e3),
+        999_950..=999_949_999 => format!("{:.1} MB", n as f64 / 1e6),
+        _ => format!("{:.1} GB", n as f64 / 1e9),
     }
 }
 
@@ -258,6 +314,20 @@ fn work(args: &[String]) -> Result<(String, bool), String> {
             let (package, out_dir) = parse_reproduce(rest)?;
             keep_apart(&package, &[("--out-dir", out_dir.as_deref())])?;
             reproduce(&package, out_dir.as_deref())
+        }
+        "prune-cache" => {
+            let (dir, max_size, older) = parse_prune(rest)?;
+            let done = Cache::open(&dir)?.prune(max_size, older, SystemTime::now())?;
+            Ok((
+                format!(
+                    "Removed {} ({}); {} kept ({}).\n",
+                    answers(done.removed),
+                    bytes(done.removed_bytes),
+                    answers(done.kept),
+                    bytes(done.kept_bytes)
+                ),
+                true,
+            ))
         }
         "clear-cache" => {
             let [dir] = rest else {

@@ -486,14 +486,14 @@ items below.
   **Built (November 2026): a pipeline file runs on the workstation** as a job of its own kind (`flow`, `src/remote/flow.rs`): the files are read here and sent with the pipeline,
   the workstation runs the same function and keeps the answers of the steps in its own folder (`flow-cache` in `--data-dir`, so that a run sent again does only what changed),
   and the same report comes back and opens on the Pipelines page. With the choice on Automatic a run goes there when it passes the limits of the other jobs. Tried on a Mac with
-  the server on the same computer, not across a network (`docs/PIPELINES.md`). **Not built:** a limit on the size of that cache, a cache shared between the workstation and this computer,
+  the server on the same computer, not across a network (`docs/PIPELINES.md`). **Built, December 2026: a limit on the size of that cache** (`helixloom pipeline prune-cache DATA-DIR/flow-cache --max-size 5g`, by hand or from `cron`; the server does not do it by itself). **Not built:** a cache shared between the workstation and this computer,
   `helixloom pipeline run` sending a run to a server from the command line, and a folder named on the workstation instead of sent.
 * **Caching and resume (M).** A step whose inputs and parameters have not changed is not run again; a failed run resumes
   where it stopped.
   **Built:** with a cache folder every step's answer is kept under a key of the step, its settings, the installed program's version and the input,
   and a step whose key is there is not run again; a run that stopped is resumed by running it again (tests: change one locus and only its steps and
   the gathering step run again; a damaged cache file costs one step). A file that fails is left out of what is gathered and named in the report (exit code 1).
-  **Not built:** a cache size limit or expiry (`clear-cache` forgets all), a key that follows the content of a step's program beyond its version line,
+  **Built, December 2026: `helixloom pipeline prune-cache DIR [--max-size SIZE] [--older-than DAYS]`** (`docs/PIPELINES.md`): the least recently used answers go until the cache fits, and the ones not used for DAYS days (an answer is used when it is made and when a run finds it again). **Not built:** a limit that applies by itself while runs go (the server's `--keep-days` leaves the cache alone), a window button for it, a key that follows the content of a step's program beyond its version line,
   and sharing a cache between computers.
 * **Tool registry (M).** One place that knows each external program (MAFFT, IQ-TREE, primer3, fastp, minimap2, samtools,
   HMMER, MMseqs2, …): how to detect it, its version, how to install it (micromamba or a container), and its licence.

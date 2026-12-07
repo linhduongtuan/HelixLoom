@@ -73,6 +73,20 @@ as well as the step and the input: **a new release does not read the answers of 
 begins to answer differently between releases, to make the engine number in the code be raised). `clear-cache` removes only files that
 this program wrote.
 
+**A cache that is kept to a size.** The cache grows with every new answer and never shrinks by itself:
+
+```bash
+helixloom pipeline prune-cache ./cache --max-size 2g          # the least recently used answers go until 2 GB (a thousand to the kilo) is left
+helixloom pipeline prune-cache ./cache --older-than 30        # answers last used more than 30 days ago go (a number above 0, 0.5 is a half)
+```
+
+An answer is **used** when it is made and when a run finds it again (its time of change is then made now), so what a run needs again and again
+stays (**only for an account that may set the time of the file, its owner: in a cache that several accounts share, an answer that another account
+made is kept by when it was made or last found by its owner**). With both limits, the old ones go first, then the oldest of the rest until what is left fits. At least one limit is needed, and a folder
+that is not there is not made. Only files that this program wrote as answers are counted or removed (not the half files of a run that is
+under way, nor anything else in the folder). A run that is going while this runs may find an answer gone: it is then made again, which is all; two prunings at once are fine too (an answer that is gone when its turn comes is as good as removed).
+There is no limit that applies by itself while a run goes: run it by hand or from `cron`.
+
 A file whose chain fails (too few sequences for a tree; a fault in a step is caught and counted as a failure too) is **left out of what is
 gathered and named in the report**; the others go on, and the species tree is made from the rest. So is a locus whose gene tree has
 **fewer than four leaves**, which says nothing about how species are related (the report says so in a line of its own). The run says
@@ -214,7 +228,7 @@ fetched from there later.
 
 **The answers are kept on the workstation, in its own folder** (`flow-cache`, beside `jobs` in the server's `--data-dir`): a request names no folder, so the cache folder chosen on this
 page is not used for a run there. A run sent again with one locus changed does only that locus's steps and the gathering; the cache is not emptied by the server's
-`--keep-days`, which removes results only, and has no size limit: on the workstation `helixloom pipeline clear-cache DATA-DIR/flow-cache` forgets it all. If the folder
+`--keep-days`, which removes results only, and has no size limit of its own: on the workstation `helixloom pipeline clear-cache DATA-DIR/flow-cache` forgets it all, and `helixloom pipeline prune-cache DATA-DIR/flow-cache --max-size 5g` keeps it to a size (by hand, or from `cron`). If the folder
 cannot be written the run still goes, every step is done, and the report says so. `engine=mafft` and `engine=iqtree` mean the programs installed on the
 workstation, as they mean those installed here for a run here.
 
