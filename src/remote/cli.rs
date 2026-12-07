@@ -46,6 +46,8 @@ HelixLoom workstation server
   helixloom hybrid GRAPH.gfa LONG  join a short-read assembly graph with long reads in the manner of Unicycler (bridges, circles, start gene; `hybrid --help`)
   helixloom gfastats ASSEMBLY [GENOMESIZE]  assembly statistics (N50, NG50, gaps, graph), coordinates, edits and format conversion, after gfastats (`gfastats --help`)
   helixloom mashtree GENOME...     a tree from reads or assemblies by MinHash distances and neighbour-joining, after mashtree (`mashtree --help`)
+  helixloom ancestral ALIGNMENT    the sequences of the inner nodes of a tree by maximum likelihood, after Yang, Kumar and Nei (`ancestral --help`)
+  helixloom trim ALIGNMENT         take the gappy or little conserved columns and the short sequences out of an alignment, in the manner of trimAl (`trim --help`)
   helixloom gfa inspect FILE       check a GFA assembly graph and print its segment, link and component counts (`gfa --help`)
   helixloom gfa segments FILE      list each GFA segment with its length, recorded depth, k-mer count and link count
   helixloom update [--download]    look for a later release of HelixLoom on GitHub and, if asked, save its file, checked (`update --help`)
@@ -66,6 +68,8 @@ Options of `serve`:
   --max-upload-mb N     largest request accepted (default 512)
   --keep-days N         days a finished job's result is kept (default 7)
   --job-hours N         hours one job may run (default 24)
+  --flow-cache-size SIZE keep the answers of pipeline-file steps (`flow-cache` in the data folder) to SIZE (500m, 5g): when a
+                        pipeline-file job is over, the answers least lately used go until the rest fit (default: no limit)
   --fold-command CMD    program that folds a protein on a GPU, run as CMD input.fasta output.pdb
   --fold-gpus N         GPUs that program uses for one structure, given to it at once (default 1)
   --name NAME           the name shown to clients (default: this computer's)
@@ -169,6 +173,7 @@ struct Typed {
     upload_mb: usize,
     keep_days: u64,
     job_hours: u64,
+    flow_cache_size: Option<u64>,
     fold: Option<Vec<String>>,
     fold_gpus: usize,
     name: Option<String>,
@@ -187,6 +192,7 @@ impl Default for Typed {
             upload_mb: 512,
             keep_days: 7,
             job_hours: 24,
+            flow_cache_size: None,
             fold: None,
             fold_gpus: 1,
             name: None,
@@ -218,6 +224,14 @@ fn read_flags(args: &[String]) -> Result<Typed, String> {
             "--max-upload-mb" => typed.upload_mb = number(v()?, flag)?,
             "--keep-days" => typed.keep_days = number(v()?, flag)?,
             "--job-hours" => typed.job_hours = number(v()?, flag)?,
+            "--flow-cache-size" => {
+                let size = crate::seq::filtlong::units::parse_size(v()?)
+                    .map_err(|why| format!("--flow-cache-size: {why}"))?;
+                if size == 0 {
+                    return Err("--flow-cache-size must be more than 0 (leave it out to keep every answer).".into());
+                }
+                typed.flow_cache_size = Some(size);
+            }
             "--fold-command" => {
                 // ponytail: split at spaces, so a path with a space in it or a quoted word is not understood; put the command in a
                 // script and give its path, or add shell-like quoting if that is ever not enough
@@ -349,6 +363,7 @@ pub fn serve_options(
     config.max_upload = typed.upload_mb << 20;
     config.keep = std::time::Duration::from_secs(typed.keep_days * 24 * 3600);
     config.job_limit = std::time::Duration::from_secs(typed.job_hours * 3600);
+    config.flow_cache_size = typed.flow_cache_size;
     config.fold_command = typed.fold;
     config.fold_gpus = typed.fold_gpus;
     if let Some(n) = typed.name.filter(|n| !n.is_empty()) {
@@ -807,6 +822,8 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         "map" | "minimap" => crate::seq::minimap::cli::run(rest),
         "mlst" => crate::seq::mlst::cli::run(rest),
         "mashtree" => crate::seq::mashtree::cli::run(rest),
+        "ancestral" | "ancestors" => crate::seq::likelihood::ancestral::cli::run(rest),
+        "trim" | "trimal" => crate::seq::trim::cli::run(rest),
         "variants" | "call" | "bcftools" => crate::seq::variants::cli::run(rest),
         "count" | "featurecounts" => crate::seq::count::cli::run(rest),
         "correct" | "necat" => crate::seq::correct::cli::run(rest),

@@ -70,5 +70,6 @@ pub mod treeedit;
 pub mod treelayout;
 pub mod treestyle;
 pub mod treetools;
+pub mod trim;
 pub mod variants;
 pub mod verify;

@@ -1384,6 +1384,58 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         group: TREES,
+        analysis: "Ancestral sequences by maximum likelihood",
+        standard: Standard::Independent,
+        against: "The probability of each base at each inner node of a four-tip tree worked out separately as a sum over every state of both inner nodes (JC69, F81 and HKY85, with gaps and a column of gaps); the same tree drawn from another inner node; the columns worked one, seven and a thousand at a time.",
+        result: "The probabilities agree with the separate sum to 1e-5 and add to 1; the other root gives the same probabilities at the same nodes; the chunk size changes nothing.",
+        limits: "The transition probabilities in the separate sum are the program's own (checked on their own under the likelihood). Not compared with PAML, IQ-TREE or RAxML on the same alignment, and never run on real data. Only each node's most probable base is given, not the most probable set of states (joint reconstruction); no insertions or deletions, no rate variation between sites, DNA only.",
+        tests: &[
+            (
+                "src/seq/likelihood/ancestral/tests.rs",
+                "the_probabilities_are_those_of_a_sum_over_every_state_of_the_other_inner_node",
+            ),
+            (
+                "src/seq/likelihood/ancestral/tests.rs",
+                "a_tree_drawn_from_another_inner_node_gives_the_same_probabilities_at_the_same_places",
+            ),
+            (
+                "src/seq/likelihood/ancestral/tests.rs",
+                "the_columns_may_be_worked_a_few_at_a_time_and_give_the_same_answer",
+            ),
+            (
+                "src/seq/likelihood/ancestral/tests.rs",
+                "the_state_of_each_node_is_the_one_its_tips_agree_on_and_a_column_without_a_base_is_a_gap",
+            ),
+        ],
+    },
+    Check {
+        group: TREES,
+        analysis: "Alignment trimming by gaps, conservation and coverage",
+        standard: Standard::Known,
+        against: "Small alignments whose columns and sequences to keep were worked out by hand: gap shares at and either side of the threshold, DNA and protein columns of one residue against an even mix, the best dropped columns coming back, a sequence that covers too little of the columns kept, and the columns only that sequence had.",
+        result: "Every kept column and removed sequence is the one worked out by hand; rules that ask for nothing change nothing.",
+        limits: "Not compared with trimAl or any other program, and never run on a real alignment. The rules are this program's own (trimAl is GPL and was not read) and none of trimAl's automated thresholds is reproduced; whether trimmed alignments give better trees is not measured.",
+        tests: &[
+            (
+                "src/seq/trim/tests.rs",
+                "a_column_with_more_gaps_than_the_share_is_dropped_and_the_share_itself_stays",
+            ),
+            (
+                "src/seq/trim/tests.rs",
+                "a_column_less_conserved_than_asked_is_dropped_by_residues_not_by_gaps",
+            ),
+            (
+                "src/seq/trim/tests.rs",
+                "at_least_a_share_of_the_columns_is_kept_the_best_dropped_ones_coming_back",
+            ),
+            (
+                "src/seq/trim/tests.rs",
+                "a_sequence_that_covers_too_little_goes_and_then_the_columns_only_it_had",
+            ),
+        ],
+    },
+    Check {
+        group: TREES,
         analysis: "Bayesian trees",
         standard: Standard::Known,
         against: "Two cases whose answer is known: with no data the sampler must give back its priors, and with clear data it must find the true split in every run.",

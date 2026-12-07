@@ -14,6 +14,7 @@ mod scheduler;
 use super::gpus::Gpu;
 use super::one_line;
 use super::tasks::Kind;
+use crate::pipeline::flow::Cache;
 use info::{counter_of, made_order};
 use scheduler::Scheduler;
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -573,7 +574,29 @@ impl Shared {
             Err(why) => Outcome::Failed(why),
         };
         let _ = std::fs::remove_dir_all(&tmp);
+        self.keep_flow_cache(id);
         outcome
+    }
+
+    /// A pipeline-file job leaves answers in the cache. When the server was given a size for it (`--flow-cache-size`), the answers least lately
+    /// used go until the rest fit, before the job is shown as over: whoever sees it done sees the cache already kept to its size.
+    fn keep_flow_cache(&self, id: &str) {
+        let Some(room) = self.config.flow_cache_size else {
+            return;
+        };
+        if self
+            .lock()
+            .jobs
+            .get(id)
+            .is_none_or(|job| job.kind != Kind::Flow)
+        {
+            return;
+        }
+        let kept = Cache::open(&self.config.data_dir.join(FLOW_CACHE))
+            .and_then(|cache| cache.prune(Some(room), None, SystemTime::now()));
+        if let Err(why) = kept {
+            eprintln!("Could not keep the pipeline cache to its size: {why}");
+        }
     }
 
     /// Start `helixloom run-job` for the job in `dir`, in a process group of its own so that all of it can be stopped at once.
