@@ -11,7 +11,7 @@
 //! kept columns are taken out and, if any went, the columns in which no sequence now has a residue.
 
 use super::alnstats::{is_gap, is_protein};
-use super::conservation::{scores, Method, Settings};
+use super::conservation::{scores, symbol, Method, Settings};
 use super::msa::Msa;
 
 pub mod cli;
@@ -67,6 +67,15 @@ fn gap_shares(msa: &Msa) -> Vec<f64> {
         .collect()
 }
 
+/// Whether the residues of a column are all the same one (gaps and unknown letters aside). Such a column scores 1, which the shared
+/// scorer, that adds a little to every count, misses by a hair.
+fn one_residue(msa: &Msa, column: usize, protein: bool) -> bool {
+    let mut found = msa.rows.iter().filter_map(|r| symbol(r[column], protein));
+    found
+        .next()
+        .is_some_and(|first| found.all(|other| other == first))
+}
+
 /// Which columns of `msa` the rules keep, before any sequence is taken out.
 fn keep_columns(msa: &Msa, rules: &Rules) -> Result<Vec<usize>, String> {
     let gaps = gap_shares(msa);
@@ -82,9 +91,17 @@ fn keep_columns(msa: &Msa, rules: &Rules) -> Result<Vec<usize>, String> {
             max_gaps: 1.0,
             ..Settings::default()
         };
-        scores(&msa.rows, is_protein(&msa.rows), &settings)
+        let protein = is_protein(&msa.rows);
+        scores(&msa.rows, protein, &settings)
             .into_iter()
-            .map(|s| f64::from(s.unwrap_or(0.0)))
+            .enumerate()
+            .map(|(c, s)| {
+                if one_residue(msa, c, protein) {
+                    1.0
+                } else {
+                    f64::from(s.unwrap_or(0.0))
+                }
+            })
             .collect()
     } else {
         vec![0.0; gaps.len()]

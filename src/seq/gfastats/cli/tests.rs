@@ -257,7 +257,7 @@ fn only_a_plain_file_is_replaced() {
     let why = refused(&[&path("a.fa"), "-o", &path("d.fa")]);
     assert!(why.contains("not a plain file"), "{why}");
     // a file of the temporary name is someone's: it stays, and nothing is written
-    let temp = format!("{}.{}.0.tmp", path("o.fa"), std::process::id());
+    let temp = format!("{}.{}.tmp", path("o.fa"), std::process::id());
     std::fs::write(&temp, "kept").unwrap();
     let why = refused(&[&path("a.fa"), "-o", &path("o.fa")]);
     assert!(why.contains("Could not write"), "{why}");
@@ -277,4 +277,75 @@ fn the_gaps_at_the_ends_are_removed_when_asked() {
         ">t\nACGT\n"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn nothing_is_written_when_one_of_the_places_is_a_folder() {
+    let dir = folder("put-folder");
+    let old = dir.join("old.txt");
+    std::fs::write(&old, "OLD").unwrap();
+    let sub = dir.join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    let (first, second) = (old.to_str().unwrap(), sub.to_str().unwrap());
+    let said = put(&[(first, b"NEW".to_vec()), (second, b"X".to_vec())]).unwrap_err();
+    assert!(said.contains("not a plain file"), "{said}");
+    assert_eq!(std::fs::read_to_string(&old).unwrap(), "OLD");
+    assert_eq!(
+        std::fs::read_dir(&dir).unwrap().count(),
+        2,
+        "a file was left"
+    );
+}
+
+#[test]
+fn a_file_that_is_not_there_yet_is_known_by_its_folder_and_name_however_written() {
+    let dir = folder("same");
+    let at = |p: &str| format!("{}/{p}", dir.display());
+    assert!(same_file(&at("out.fa"), &at("./out.fa")));
+    assert!(same_file(&at("out.fa"), &at("OUT.fa")));
+    assert!(same_file("no-such-file.fa", "./no-such-file.fa"));
+    assert!(!same_file(&at("out.fa"), &at("other.fa")));
+    std::fs::write(at("out.fa"), "x").unwrap();
+    assert!(!same_file(&at("out.fa"), &at("other.fa")));
+    // on a disk that does not tell cases apart, the one file under both
+    if std::path::Path::new(&at("OUT.fa")).exists() {
+        assert!(same_file(&at("out.fa"), &at("OUT.fa")));
+    }
+}
+
+#[test]
+fn an_output_with_no_name_is_refused_before_anything_is_written() {
+    let dir = folder("put-empty");
+    let old = dir.join("old.txt");
+    std::fs::write(&old, "OLD").unwrap();
+    let first = old.to_str().unwrap();
+    let said = put(&[(first, b"NEW".to_vec()), ("", b"X".to_vec())]).unwrap_err();
+    assert!(said.contains("empty name"), "{said}");
+    assert_eq!(std::fs::read_to_string(&old).unwrap(), "OLD");
+}
+
+#[test]
+fn two_names_that_the_disk_holds_as_one_lose_neither_output() {
+    let dir = folder("put-one");
+    let at = |p: &str| format!("{}/{p}", dir.display());
+    // another case, and the same letter written as one code or as two
+    for (a, b) in [("x.fa", "X.FA"), ("\u{e9}.fa", "e\u{301}.fa")] {
+        std::fs::write(at(a), "probe").unwrap();
+        let one = std::path::Path::new(&at(b)).exists();
+        std::fs::remove_file(at(a)).unwrap();
+        let done = put(&[(&at(a), b"first".to_vec()), (&at(b), b"second".to_vec())]);
+        assert_eq!(done.is_err(), one, "{a} {b}: {done:?}");
+        if !one {
+            assert_eq!(std::fs::read(at(a)).unwrap(), b"first");
+        }
+        let _ = (std::fs::remove_file(at(a)), std::fs::remove_file(at(b)));
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            0,
+            "a file was left"
+        );
+    }
+    // the very same output asked for twice is written once
+    put(&[(&at("y"), b"same".to_vec()), (&at("y"), b"same".to_vec())]).unwrap();
+    assert_eq!(std::fs::read(at("y")).unwrap(), b"same");
 }

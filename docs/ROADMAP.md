@@ -869,7 +869,7 @@ program's source read.
    base at each column of every inner node of a tree (marginal reconstruction, Yang, Kumar and Nei 1995), on the maximum-likelihood tree
    or on a tree given (its shape kept, branch lengths and the best model refitted by `fit_tree`), the inner nodes named `Node1`...,
    FASTA of the ancestors, `N` below a probability asked for, the tree with its inner names, a table of the probabilities. The columns
-   are worked 256 distinct patterns at a time, so memory does not grow with the alignment. **Checked against a separate sum over every
+   are worked 256 distinct patterns at a time (the answers are still kept for every node and distinct column). **Checked against a separate sum over every
    state of the inner nodes; not compared with PAML, IQ-TREE or RAxML and never run on real data.**
 2. **`helixloom trim`: built, 7 December 2026** (`docs/TRIM.md`, `src/seq/trim.rs`): columns dropped by their share of gaps or their
    conservation, a share of columns to keep at least, sequences taken out that cover too little of the columns kept. **trimAl (GPL) was

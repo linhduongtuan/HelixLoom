@@ -7,7 +7,7 @@
 //! coalescent and the other BEAST2 and MrBayes models. Written from the published method; no
 //! MrBayes or BEAST2 code was used.
 
-use super::{rate_matrix, sites, Sites, Tree, KAPPA_RANGE, MAX_BRANCH, MIN_BRANCH};
+use super::{names_differ, rate_matrix, sites, Sites, Tree, KAPPA_RANGE, MAX_BRANCH, MIN_BRANCH};
 use crate::seq::msa::Msa;
 use crate::seq::par::par_map;
 use crate::seq::tree::{msa_distances, neighbor_joining, DistanceModel, Node, Rng};
@@ -348,6 +348,7 @@ pub(super) fn bayes_tree_using(
             "A Bayesian tree needs between 3 and {MAX_TAXA} sequences."
         ));
     }
+    names_differ(&msa.names)?;
     let mut data = sites(msa).ok_or("No column of the alignment holds a base.")?;
     let distances = [
         DistanceModel::Kimura2,

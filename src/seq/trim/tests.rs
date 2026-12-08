@@ -186,3 +186,14 @@ fn what_cannot_be_trimmed_is_said() {
     };
     assert!(why(&no_column, &no_row).contains("No sequence is kept"));
 }
+
+#[test]
+fn a_column_of_one_residue_scores_one_and_stays_at_a_threshold_of_one() {
+    let m = msa(&["ACG-T-", "ACGAT-", "ACTAT-"]);
+    let rules = Rules {
+        min_conservation: 1.0,
+        ..Rules::NONE
+    };
+    // the third column is G, G, T; the last has no residue at all
+    assert_eq!(trim(&m, &rules).unwrap().columns, [0, 1, 3, 4]);
+}
