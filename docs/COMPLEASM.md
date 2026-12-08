@@ -31,17 +31,17 @@ helixloom compleasm --lineage ~/busco/fungi_odb12 --out compleasm_out genome.fas
 ```
 
 The summary goes to the standard output and to `summary.txt`, which has two comment lines (the program and the lineage dataset) above the
-counts:
+counts. The numbers here are made up, to show the layout:
 
 ```
 # helixloom compleasm 0.2.0, after compleasm (docs/COMPLEASM.md)
 # The lineage dataset is: fungi_odb12 (Odb12, 758 genes)
 ## lineage: fungi_odb12
-S:92.10%, 698
+S:92.08%, 698
 D:1.32%, 10
 F:2.77%, 21
 I:0.40%, 3
-M:3.41%, 26
+M:3.43%, 26
 N:758
 ```
 
