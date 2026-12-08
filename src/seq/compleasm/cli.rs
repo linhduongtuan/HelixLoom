@@ -189,6 +189,10 @@ fn run_inner(args: &[String]) -> Result<(String, Vec<String>), String> {
                 .ok_or_else(|| format!("The path {} is not text.", p.display()))
         })
         .collect::<Result<_, _>>()?;
+    // the output folder is made before the work, so that one that cannot be made is found out at once
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
+    // looked at once the folder is there: until then a path through it and out again (`new/..`) leads nowhere
     if let Some(path) = paths.iter().find(|p| same_file(p, &a.genome)) {
         return Err(format!("{path} is the genome: it is not written over."));
     }
@@ -197,10 +201,6 @@ fn run_inner(args: &[String]) -> Result<(String, Vec<String>), String> {
     if let Some(path) = paths.iter().find(taken) {
         return Err(format!("Could not write {path}: it is not a plain file."));
     }
-
-    // the output folder is made before the work, so that one that cannot be made is found out at once
-    std::fs::create_dir_all(&folder)
-        .map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
     let k = word_length(genome.bases());
     // said at once: the work takes long on a big genome
     eprintln!(

@@ -121,6 +121,14 @@ mod whole {
         let mut over = list.to_vec();
         *over.last_mut().unwrap() = same.to_str().unwrap();
         assert!(refused(&over).contains("is the genome"));
+        // nor by way of a folder that is not there until the run makes it
+        let around = out.join("not-yet").join("..");
+        let mut by_way = list.to_vec();
+        by_way[3] = around.to_str().unwrap();
+        *by_way.last_mut().unwrap() = same.to_str().unwrap();
+        let said = refused(&by_way);
+        assert!(said.contains("is the genome"), "{said}");
+        assert_eq!(std::fs::read(&same).unwrap(), std::fs::read(&path).unwrap());
         let mut missing = list.to_vec();
         missing[5] = "/no/such/hmmsearch";
         assert!(refused(&missing).contains("is not a file"));
