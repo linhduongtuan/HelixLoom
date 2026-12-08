@@ -1435,6 +1435,40 @@ pub const CHECKS: &[Check] = &[
         ],
     },
     Check {
+        group: ALIGNMENT,
+        analysis: "Genome completeness by a BUSCO lineage (compleasm)",
+        standard: Standard::Known,
+        against: "Hand-worked cases for each rule of the calls (the length a hit needs for each release of the lineage, single, duplicated, fragmented, interspaced, retrocopy, missing); the table of hmmsearch read against the HMMER 3.4 User's Guide; the spliced aligner on genes made up for the test, with introns of three phases on both strands, a frameshift and a second copy; and a whole run on a made-up genome with a gene of each kind, also with HMMER 3.4's own hmmbuild and hmmsearch.",
+        result: "Every rule gives the answer worked out by hand. The aligner found every intron of 42 of 42 made-up genes with an identical reference, and when last measured 41 of 42 at 20 % of residues changed and 34 of 42 at 35 % (the test guards at least 38 and 28), with 95 % or more of the boundaries to the base at 20 %; the whole run called the six genes S, S, F, D, M and R as they were made, with the real HMMER as with a stand-in.",
+        limits: "Never run on a real genome or a real BUSCO lineage (the columns of its cutoff files are from compleasm's source), and never compared with compleasm, miniprot or BUSCO, so its percentages may differ from theirs. The aligner is the program's own (miniprot was not read): it misses exons of under about twelve residues and proteins that share no word of five residues with their gene. The two-protein rules of compleasm are left out. Speed and memory were measured once, on a 30 Mb random genome with one protein (289 MB, about 2 seconds), and not on a real genome or a whole lineage.",
+        tests: &[
+            (
+                "src/seq/compleasm/classify/tests.rs",
+                "a_hit_is_complete_by_the_rule_of_its_release",
+            ),
+            (
+                "src/seq/compleasm/classify/tests.rs",
+                "several_complete_hits_are_single_on_one_run_and_duplicated_apart",
+            ),
+            (
+                "src/seq/compleasm/hmm/tests.rs",
+                "only_the_alignments_of_the_best_protein_that_reach_the_cutoff_stay_with_the_profiles_numbers",
+            ),
+            (
+                "src/seq/spliced/tests.rs",
+                "a_gene_with_three_introns_in_three_phases_is_found_with_every_boundary_to_the_base",
+            ),
+            (
+                "src/seq/spliced/tests.rs",
+                "made_up_genes_are_found_with_every_intron_as_far_as_their_references_allow",
+            ),
+            (
+                "src/seq/compleasm/run/tests.rs",
+                "every_kind_of_gene_in_a_made_up_genome_is_called_as_it_was_made",
+            ),
+        ],
+    },
+    Check {
         group: TREES,
         analysis: "Bayesian trees",
         standard: Standard::Known,

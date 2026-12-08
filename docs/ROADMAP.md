@@ -878,6 +878,22 @@ program's source read.
    a window for either, pipeline steps; the majority-rule consensus of several trees and a tanglegram (`treetools` has tree comparison
    already); trimming by blocks and trimAl's automated thresholds.
 
+### 2.17 Genome completeness, after compleasm (asked on 7 December 2026)
+
+The owner asked to reimplement https://github.com/huangnengCSU/compleasm (Apache-2.0: README, paper and source were read for the rules and
+the file formats; the code is written anew).
+
+1. **`helixloom compleasm`: built, 7 December 2026** (`docs/COMPLEASM.md`, `src/seq/compleasm/`, `src/seq/spliced/`): the reference
+   proteins of a BUSCO lineage aligned to a genome across introns by **the program's own spliced aligner** (words of five amino acids in
+   six frames, chaining, introns cut to the base by residues and splice sites, a search for exons no word anchored), each alignment
+   confirmed by HMMER's `hmmsearch` against the gene's profile, each gene called S, D, F, I, M (and R with `--retrocopy`) by compleasm's
+   rules; `summary.txt`, `full_table.tsv`, `full_table_busco_format.tsv`, `detected_genes.gff`. **Run on made-up genomes only, once also
+   with HMMER 3.4's real `hmmbuild` and `hmmsearch`; no real BUSCO lineage (a download that is not yet allowed) and no real genome;
+   never compared with compleasm, miniprot or BUSCO.** The aligner found every intron of made-up genes at 20 % divergence in 41 of 42
+   and at 35 % in 34 of 42 when last measured (a test guards at least 38 and 28); shorter exons and more distant proteins are missed.
+2. **Not planned until asked**: the two-protein rules of compleasm, its protein mode, `--autolineage`, downloading lineages, a window, a
+   pipeline step, a workstation job; comparing with miniprot and compleasm on a real lineage once one is downloaded.
+
 ### 2.4 Trust
 * ★ **A benchmark page (M).** For every analysis, say how it was checked and how accurate it is (the golden tests already
   compare Tm, PCR, tree building, DSSP, ABIF reading and the calculators with the reference programs; show that to the user).

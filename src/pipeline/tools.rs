@@ -154,13 +154,13 @@ impl Installed {
 }
 
 #[cfg(unix)]
-fn can_run(path: &Path) -> bool {
+pub fn can_run(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
-fn can_run(path: &Path) -> bool {
+pub fn can_run(path: &Path) -> bool {
     path.is_file()
 }
 

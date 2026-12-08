@@ -18,6 +18,12 @@ none of them are used here. Every rule, default and number that came from ApE is
   primer3 (github.com/primer3-org/primer3, GPL-2.0, © Whitehead Institute / Steve Rozen, Triinu Koressaar, Maido
   Remm and others) and re-written in Rust; no primer3 code is included. The SantaLucia (1998) nearest-neighbour values
   are published data. Results were checked by building and running primer3 itself.
+* **Genome completeness** (`helixloom compleasm`): the rules (how long a hit must be to be whole, how copies are counted, the
+  retrocopy and interspaced calls, the HMM step) and the formats of `summary.txt` and the tables were read from compleasm
+  (github.com/huangnengCSU/compleasm, Apache-2.0, © Neng Huang and Heng Li) and its paper (Huang and Li, *Bioinformatics*
+  39(10):btad595, 2023) and written anew in Rust; no compleasm code is included. The alignment of proteins to the genome is this
+  program's own, from the idea of miniprot (Li, *Bioinformatics* 2023, MIT), whose code was not read. HMMER's `hmmsearch` (BSD-3) is run
+  as a program, not included; the BUSCO lineage datasets (CC BY 3.0, EZlab) are the user's to download.
 * **Multiple alignment**: a centre-star method (Gusfield 1993) over the pairwise aligner; MAFFT and MUSCLE code is not used.
 * **Bayesian trees**: a Metropolis–Hastings sampler (Metropolis 1953, Hastings 1970) after the method of Huelsenbeck &
   Ronquist's MrBayes, whose default branch-length prior was read from its help text; no MrBayes or BEAST2 code is used

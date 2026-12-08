@@ -48,6 +48,7 @@ HelixLoom workstation server
   helixloom mashtree GENOME...     a tree from reads or assemblies by MinHash distances and neighbour-joining, after mashtree (`mashtree --help`)
   helixloom ancestral ALIGNMENT    the sequences of the inner nodes of a tree by maximum likelihood, after Yang, Kumar and Nei (`ancestral --help`)
   helixloom trim ALIGNMENT         take the gappy or little conserved columns and the short sequences out of an alignment, in the manner of trimAl (`trim --help`)
+  helixloom compleasm --lineage D GENOME  how complete an assembly is by the genes of a BUSCO lineage, after compleasm (needs `hmmsearch`; `compleasm --help`)
   helixloom gfa inspect FILE       check a GFA assembly graph and print its segment, link and component counts (`gfa --help`)
   helixloom gfa segments FILE      list each GFA segment with its length, recorded depth, k-mer count and link count
   helixloom update [--download]    look for a later release of HelixLoom on GitHub and, if asked, save its file, checked (`update --help`)
@@ -824,6 +825,7 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         "mashtree" => crate::seq::mashtree::cli::run(rest),
         "ancestral" | "ancestors" => crate::seq::likelihood::ancestral::cli::run(rest),
         "trim" | "trimal" => crate::seq::trim::cli::run(rest),
+        "compleasm" | "busco" => crate::seq::compleasm::cli::run(rest),
         "variants" | "call" | "bcftools" => crate::seq::variants::cli::run(rest),
         "count" | "featurecounts" => crate::seq::count::cli::run(rest),
         "correct" | "necat" => crate::seq::correct::cli::run(rest),
