@@ -24,7 +24,7 @@ const FRAMESHIFT: i32 = 23;
 const GAP_OPEN: i32 = 11;
 /// Bases of genome kept on both sides of what the chain covers: room for an exon beyond either end.
 const PAD: i64 = 3200;
-/// How far past either end of the chain an exon is looked for, in bases.
+/// How far past either end of the chain an exon is looked for, in bases (never farther than the longest intron asked for).
 const MAX_END_INTRON: i64 = 3000;
 /// The most diagonals searched between two exons of a chain for one the chain lacks.
 const MAX_RESCUE_DIAGONALS: i64 = 50_000;
@@ -249,8 +249,9 @@ fn best_exon(
 }
 
 /// The pieces of the chain with the exons that lie between them or past its ends and that no word anchored: a piece of protein of
-/// `MIN_RESCUE` residues or more that the chain leaves out is searched for an exon in the genome that lies where it must.
-fn rescue(segs: Vec<Seg>, w: &[u8], p: &[u8], wlo: i64) -> Vec<Seg> {
+/// `MIN_RESCUE` residues or more that the chain leaves out is searched for an exon in the genome that lies where it must; past the
+/// ends no farther than `reach` bases.
+fn rescue(segs: Vec<Seg>, w: &[u8], p: &[u8], wlo: i64, reach: i64) -> Vec<Seg> {
     let found = |m: Option<(i64, usize, usize)>| m.map(|(d, lo, hi)| Seg { d: d + wlo, lo, hi });
     let mut out: Vec<Seg> = Vec::new();
     let first = &segs[0];
@@ -261,7 +262,7 @@ fn rescue(segs: Vec<Seg>, w: &[u8], p: &[u8], wlo: i64) -> Vec<Seg> {
             p,
             0,
             first.lo,
-            d - MAX_END_INTRON,
+            d - reach,
             d - MIN_INTRON,
         )));
     }
@@ -270,14 +271,7 @@ fn rescue(segs: Vec<Seg>, w: &[u8], p: &[u8], wlo: i64) -> Vec<Seg> {
     for (s, seg) in segs.iter().enumerate() {
         if s + 1 == n && seg.hi + MIN_RESCUE <= p.len() {
             let d = seg.d - wlo;
-            tail = found(best_exon(
-                w,
-                p,
-                seg.hi,
-                p.len(),
-                d + MIN_INTRON,
-                d + MAX_END_INTRON,
-            ));
+            tail = found(best_exon(w, p, seg.hi, p.len(), d + MIN_INTRON, d + reach));
         }
         let next = segs.get(s + 1);
         let between = next
@@ -304,7 +298,13 @@ fn rescue(segs: Vec<Seg>, w: &[u8], p: &[u8], wlo: i64) -> Vec<Seg> {
 }
 
 /// The alignment a chain stands for, or none when it comes to nothing (no room for a cut, an exon that has no length).
-pub fn refine(chain: &Chain, seq: &[u8], protein: &[u8], k: usize) -> Option<Alignment> {
+pub fn refine(
+    chain: &Chain,
+    seq: &[u8],
+    protein: &[u8],
+    k: usize,
+    max_intron: usize,
+) -> Option<Alignment> {
     let segs = segments(chain, k);
     let (first, last) = (chain.anchors.first()?, chain.anchors.last()?);
     let n = protein.len();
@@ -314,7 +314,8 @@ pub fn refine(chain: &Chain, seq: &[u8], protein: &[u8], k: usize) -> Option<Ali
         return None;
     }
     let w = oriented_window(seq, chain.strand, wlo as usize, whi as usize);
-    let segs = rescue(segs, &w, protein, wlo);
+    let reach = MAX_END_INTRON.min(i64::try_from(max_intron).unwrap_or(i64::MAX));
+    let segs = rescue(segs, &w, protein, wlo, reach);
 
     let mut starts = vec![3 * extend_left(&w, protein, segs[0].d - wlo, segs[0].lo)];
     let mut cuts: Vec<Cut> = Vec::new();

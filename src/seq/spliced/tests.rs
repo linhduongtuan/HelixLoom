@@ -212,7 +212,7 @@ fn stress(divergence: usize, seeds: std::ops::Range<u64>) -> (usize, usize, f64,
                 .map(|(x, y)| usize::from(x.0 == y.0) + usize::from(x.1 == y.1))
                 .sum::<usize>()
                 - usize::from(a.exons[0].0 == made.exons[0].0)
-                - usize::from(a.exons.last() == made.exons.last());
+                - usize::from(a.exons.last().map(|e| e.1) == made.exons.last().map(|e| e.1));
         } else {
             notes.push(format!(
                 "seed {seed}: {residues} residues, {n_introns} introns, cuts {cuts:?}, {:?}",
@@ -259,4 +259,42 @@ fn an_empty_protein_and_one_shorter_than_a_word_find_nothing() {
     let made = make(7, 300, &[150], &[80], false);
     assert!(run(&made.genome, b"").is_empty());
     assert!(run(&made.genome, &made.protein[..4]).is_empty());
+}
+
+#[test]
+fn two_contigs_of_one_name_are_refused() {
+    let said = Genome::from_fasta(">c1 first\nACGT\n>c1 second\nGGCC\n").unwrap_err();
+    assert!(said.contains("c1"), "{said}");
+    // a record with no bases takes no name with it
+    assert!(Genome::from_fasta(">c1\n>c1\nACGT\n").is_ok());
+}
+
+#[test]
+fn an_exon_past_the_ends_of_the_chain_is_not_looked_for_beyond_the_longest_intron() {
+    // a first and a last exon of 20 residues that no word anchors: every fourth residue of the reference differs there
+    let longest = |made: &Made, max_intron: usize| {
+        let mut reference = made.protein.clone();
+        for j in (2..20).chain(182..200).step_by(4) {
+            reference[j] = if reference[j] == b'A' { b'W' } else { b'A' };
+        }
+        let index = Index::build(&made.genome, 5).unwrap();
+        let params = Params {
+            max_intron,
+            ..Params::default()
+        };
+        let a = align(&index, &made.genome, &reference, &params).remove(0);
+        (a.introns, a.p_start, a.p_end)
+    };
+    for reverse in [false, true] {
+        let far = make(11, 200, &[60, 540], &[500, 500], reverse);
+        assert_eq!(longest(&far, 100_000), (2, 0, 200));
+        let (introns, from, to) = longest(&far, 100);
+        assert!(
+            introns == 0 && from > 10 && to < 190,
+            "{introns} {from} {to}"
+        );
+        // an intron that is short enough is still crossed
+        let near = make(11, 200, &[60, 540], &[80, 80], reverse);
+        assert_eq!(longest(&near, 100), (2, 0, 200));
+    }
 }

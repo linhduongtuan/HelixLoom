@@ -58,6 +58,13 @@ impl Genome {
         if g.names.iter().any(String::is_empty) {
             return Err("A contig of the genome has no name.".into());
         }
+        // the reports say where a gene is by the contig's name
+        let mut seen = std::collections::HashSet::new();
+        if let Some(twice) = g.names.iter().find(|n| !seen.insert(n.as_str())) {
+            return Err(format!(
+                "Two contigs of the genome are named {twice}: each needs a name of its own."
+            ));
+        }
         if g.seqs.is_empty() {
             return Err("The genome has no sequence.".into());
         }
@@ -134,7 +141,10 @@ pub fn align(index: &Index, genome: &Genome, protein: &[u8], params: &Params) ->
     let chains = chain::chains(&anchors, protein.len(), index.k, params);
     let mut found: Vec<Alignment> = chains
         .iter()
-        .filter_map(|c| refine::refine(c, &genome.seqs[c.contig as usize], protein, index.k))
+        .filter_map(|c| {
+            let seq = &genome.seqs[c.contig as usize];
+            refine::refine(c, seq, protein, index.k, params.max_intron)
+        })
         .collect();
     found.sort_by_key(|a| std::cmp::Reverse(a.score));
     let mut kept: Vec<Alignment> = Vec::new();

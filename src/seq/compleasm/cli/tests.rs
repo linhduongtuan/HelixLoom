@@ -124,6 +124,14 @@ mod whole {
         let mut missing = list.to_vec();
         missing[5] = "/no/such/hmmsearch";
         assert!(refused(&missing).contains("is not a file"));
+        // a report whose place holds a folder is found out before the long part, which would here fail for another reason
+        let table = out.join("mini_odb12/full_table.tsv");
+        std::fs::remove_file(&table).unwrap();
+        std::fs::create_dir(&table).unwrap();
+        std::fs::write(&program, "#!/bin/sh\nexit 3\n").unwrap();
+        let said = refused(&list);
+        assert!(said.contains("not a plain file"), "{said}");
+        std::fs::remove_dir(&table).unwrap();
         std::fs::remove_file(dir.join("hmms/3at1.hmm")).unwrap();
         assert!(refused(&list).contains("profile of 3at1"));
         let _ = std::fs::remove_dir_all(&work);

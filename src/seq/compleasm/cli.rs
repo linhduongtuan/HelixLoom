@@ -192,6 +192,11 @@ fn run_inner(args: &[String]) -> Result<(String, Vec<String>), String> {
     if let Some(path) = paths.iter().find(|p| same_file(p, &a.genome)) {
         return Err(format!("{path} is the genome: it is not written over."));
     }
+    // a report's place that holds a folder or the like would only be found out after the work
+    let taken = |p: &&&str| std::fs::metadata(p).is_ok_and(|m| !m.is_file());
+    if let Some(path) = paths.iter().find(taken) {
+        return Err(format!("Could not write {path}: it is not a plain file."));
+    }
 
     // the output folder is made before the work, so that one that cannot be made is found out at once
     std::fs::create_dir_all(&folder)

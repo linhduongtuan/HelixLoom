@@ -51,11 +51,12 @@ N:758
 | `--odb odb10\|odb12\|odb12.2` | the release, when the folder's name does not say; it changes how long a gene must be to count as whole |
 | `--out DIR` | where the files go (default `compleasm_out`) |
 | `--retrocopy` | a gene is Retrocopy (**R**) when one complete copy has introns and another has none; without it these are duplicated |
-| `--max-intron N` | the longest intron looked for (default 100000) |
+| `--max-intron N` | the longest intron looked for, 100 to 10,000,000 (default 100000) |
 | `--hmmsearch PATH` | the program |
 
 `--` ends the options (for a genome whose name begins with `-`). The lineage and the memory are printed at once, before the work, and the
-output folder is made then too, so one that cannot be made is found out before the long part. A lineage without `lengths_cutoff` is
+output folder is made then too, so one that cannot be made, or a report's place that holds a folder, is found out before the long
+part. Contigs of one name are refused, as the reports say where a gene is by the contig's name. A lineage without `lengths_cutoff` is
 warned about: a gene then counts as whole when 80 % of its profile is covered.
 
 Files, in the layout of compleasm: `OUT/summary.txt`, and in `OUT/<lineage>/`: `full_table.tsv` (gene, status, contig, start, end,
@@ -98,7 +99,8 @@ for the tests, and it is the part of this stage most likely to differ from compl
 3. Each chain becomes exons. Between two pieces of the chain the intron is put where the residues on both sides (BLOSUM62), the residue
    the intron splits (read from the bases on either side) and the splice sites (`GT` ... `AG`, less for `GC`) score best, to the base;
    both ends are extended while the score does not fall by more than 25. A stretch of the protein of ten residues or more that the chain
-   leaves out is searched for an exon that no word anchored, on diagonals between the neighbours (and up to 3 kb past either end), and
+   leaves out is searched for an exon that no word anchored, on diagonals between the neighbours (and up to 3 kb past either end, or
+   `--max-intron` when that is less), and
    one is taken when its ungapped score is higher than chance would give over that many places (an expected 0.05 such). The search
    covers the diagonals of at most 50,000 bases between the neighbours, so a piece that lies further from the next than that is not
    searched for exons between them.
