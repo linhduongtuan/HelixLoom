@@ -29,13 +29,13 @@ use super::par::par_map;
 use super::tree::{distance_from_counts, neighbor_joining, upgma, DistanceModel, Node};
 
 const GAP: u8 = b'-';
-const AMINO: &[u8; 20] = b"ARNDCQEGHILKMFPSTWYV";
+pub(crate) const AMINO: &[u8; 20] = b"ARNDCQEGHILKMFPSTWYV";
 const NUCLEO: &[u8; 4] = b"ACGT";
 
 /// BLOSUM62 (Henikoff and Henikoff 1992), in the order of `AMINO`. Typed from the published matrix; the tests check that it is
 /// symmetric and that its diagonal and its best known entries are the published ones.
 #[rustfmt::skip]
-const BLOSUM62: [[i8; 20]; 20] = [
+pub(crate) const BLOSUM62: [[i8; 20]; 20] = [
     [ 4, -1, -2, -2,  0, -1, -1,  0, -2, -1, -1, -1, -1, -2, -1,  1,  0, -3, -2,  0],
     [-1,  5,  0, -2, -3,  1,  0, -2,  0, -3, -2,  2, -1, -3, -2, -1, -1, -3, -2, -3],
     [-2,  0,  6,  1, -3,  0,  0,  0,  1, -3, -3,  0, -2, -3, -2,  1,  0, -4, -2, -3],

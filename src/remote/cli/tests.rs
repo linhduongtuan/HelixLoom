@@ -73,6 +73,8 @@ fn every_option_is_read() {
             "3",
             "--job-hours",
             "12",
+            "--flow-cache-size",
+            "1.5g",
             "--fold-command",
             "/opt/esm/run.sh --fast",
             "--fold-gpus",
@@ -104,8 +106,11 @@ fn every_option_is_read() {
         c.fold_command,
         Some(vec!["/opt/esm/run.sh".to_string(), "--fast".to_string()])
     );
+    assert_eq!(c.flow_cache_size, Some(1_500_000_000));
     assert_eq!(c.name, "lab GPU");
-    assert_eq!(c.data_dir, PathBuf::from("/var/lib/helixloom"));
+    // made absolute, which on Windows puts the drive in front
+    let data = std::path::absolute("/var/lib/helixloom").unwrap();
+    assert_eq!(c.data_dir, data);
 }
 
 #[test]
@@ -175,9 +180,30 @@ fn wrong_options_are_refused_in_words() {
             vec!["--token-file", &t, "--listen", "not an address"],
         ),
         ("missing file", vec!["--token-file", "/no/such/token"]),
+        (
+            "cache size in words",
+            vec!["--token-file", &t, "--flow-cache-size", "big"],
+        ),
+        (
+            "zero cache size",
+            vec!["--token-file", &t, "--flow-cache-size", "0"],
+        ),
     ] {
         assert!(serve_options(&args(&list), no_env).is_err(), "{what}");
     }
+    // a cache with no limit is the default, and says why a zero is not one
+    let none = serve_options(&args(&["--token-file", &t, "--gpus", "none"]), no_env).unwrap();
+    assert_eq!(none.config.flow_cache_size, None);
+    let why = serve_options(
+        &args(&["--token-file", &t, "--flow-cache-size", "0"]),
+        no_env,
+    )
+    .err()
+    .expect("an error");
+    assert!(
+        why.contains("--flow-cache-size must be more than 0"),
+        "{why}"
+    );
     let empty = token_file("cli-empty", "  \n");
     assert!(serve_options(
         &args(&["--token-file", &empty.display().to_string()]),

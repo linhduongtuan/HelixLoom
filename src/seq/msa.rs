@@ -21,6 +21,48 @@ impl Msa {
     pub fn columns(&self) -> usize {
         self.rows.first().map_or(0, Vec::len)
     }
+
+    /// An alignment from FASTA text, gaps kept: a sequence's name is the first word of its header, and every row must have the
+    /// same length (`io::parse_fasta` drops anything that is not a letter, gaps with it, so it does not do for an alignment).
+    pub fn from_fasta(text: &str) -> Result<Msa, String> {
+        let mut msa = Msa {
+            names: Vec::new(),
+            rows: Vec::new(),
+        };
+        for line in text.lines() {
+            if let Some(header) = line.strip_prefix('>') {
+                msa.names
+                    .push(header.split_whitespace().next().unwrap_or("").to_string());
+                msa.rows.push(Vec::new());
+            } else if let Some(row) = msa.rows.last_mut() {
+                row.extend(line.bytes().filter(|c| !c.is_ascii_whitespace()));
+            }
+        }
+        if msa.rows.is_empty() {
+            return Err("No sequence found: an alignment is FASTA, each sequence after a line starting with >.".into());
+        }
+        if msa.names.iter().any(String::is_empty) {
+            return Err("A sequence has no name after its >.".into());
+        }
+        if msa.columns() == 0 {
+            return Err("The alignment has no columns.".into());
+        }
+        if msa.rows.iter().any(|r| r.len() != msa.columns()) {
+            return Err(
+                "The sequences are not all the same length: this is not an alignment.".into(),
+            );
+        }
+        Ok(msa)
+    }
+
+    /// FASTA text, each sequence on one line.
+    pub fn fasta(&self) -> String {
+        self.names
+            .iter()
+            .zip(&self.rows)
+            .map(|(name, row)| format!(">{name}\n{}\n", String::from_utf8_lossy(row)))
+            .collect()
+    }
 }
 
 /// How one sequence sits against the centre: what is inserted before each centre base, and what

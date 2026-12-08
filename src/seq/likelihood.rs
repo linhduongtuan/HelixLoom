@@ -10,6 +10,7 @@ use super::par::par_map;
 use super::tree::{msa_distances, neighbor_joining, DistanceModel, Node};
 use std::collections::{BTreeMap, HashMap};
 
+pub mod ancestral;
 pub mod bayes;
 #[cfg(all(feature = "gpu", not(target_arch = "wasm32")))]
 pub mod check;
@@ -26,6 +27,17 @@ type Matrix = [[f64; 4]; 4];
 
 const MIN_BRANCH: f64 = 1e-6;
 const MAX_BRANCH: f64 = 5.0;
+/// Where a branch of a tree given from outside starts from, when the length it comes with is no place to start.
+const START_BRANCH: f64 = 0.1;
+/// A branch this long is as good as endless (each state then has its stationary probability): `expm` takes no longer one.
+const SATURATED: f64 = 1000.0;
+/// A given tree is gone over until a round gains less than this in log-likelihood (`polish`), this many times at the most.
+const POLISH_GAIN: f64 = 0.001;
+// ponytail: sequences that are as good as random keep gaining after this many; a gradient method would be the way past one branch
+// at a time
+const POLISH_ROUNDS: usize = 10;
+/// A likelihood that falls below this has its logarithm put aside (`Product`).
+const SMALL: f64 = 1e-80;
 /// Golden-section tolerance on the natural log of a branch length or of kappa.
 const LOG_TOLERANCE: f64 = 1e-3;
 const KAPPA_RANGE: (f64, f64) = (0.1, 100.0);
@@ -230,6 +242,7 @@ fn mat_mul(a: &Matrix, b: &Matrix) -> Matrix {
 
 /// exp(q t) by scaling and squaring.
 fn expm(q: &Matrix, t: f64) -> Matrix {
+    let t = t.min(SATURATED);
     let norm = q
         .iter()
         .map(|row| row.iter().map(|x| x.abs()).sum::<f64>())
@@ -255,6 +268,92 @@ fn expm(q: &Matrix, t: f64) -> Matrix {
         sum = mat_mul(&sum, &sum);
     }
     sum
+}
+
+/// The product, over the neighbours of a node, of what lies beyond each: for every pattern, given each state at the node. A state that
+/// has become very small has its logarithm put aside and starts again from 1, so that none is lost partway through a node with very
+/// many neighbours: a state that is far behind after some of them may be ahead after the rest.
+struct Product {
+    out: Vec<[f64; 4]>,
+    /// What was put aside from each of `out`; empty while there is nothing, which is so for a tree of ordinary size.
+    aside: Vec<[f64; 4]>,
+    met: usize,
+}
+
+impl Product {
+    fn new(patterns: usize) -> Product {
+        Product {
+            out: vec![[1.0; 4]; patterns],
+            aside: Vec::new(),
+            met: 0,
+        }
+    }
+
+    /// Multiplies in what lies beyond one more neighbour.
+    fn times(&mut self, p: &Matrix, beyond: &[[f64; 4]]) {
+        // looked at after every second neighbour, which two factors cannot take from `SMALL` to nothing
+        if self.met > 0 && self.met.is_multiple_of(2) {
+            self.put_aside();
+        }
+        self.met += 1;
+        // nothing but the multiplying in this loop: it is where the time of a likelihood goes
+        for (o, s) in self.out.iter_mut().zip(beyond) {
+            for (i, slot) in o.iter_mut().enumerate() {
+                *slot *= (0..4).map(|x| p[i][x] * s[x]).sum::<f64>();
+            }
+        }
+    }
+
+    fn put_aside(&mut self) {
+        // asked of all of them at once, with no branch for each, which the compiler makes vector instructions of
+        let values = self.out.as_flattened().iter();
+        if !values.fold(false, |any, &value| any | (value < SMALL)) {
+            return;
+        }
+        let patterns = self.out.len();
+        for (k, four) in self.out.iter_mut().enumerate() {
+            for (state, value) in four.iter_mut().enumerate() {
+                if *value < SMALL && *value > 0.0 {
+                    self.aside.resize(patterns, [0.0; 4]);
+                    self.aside[k][state] += value.ln();
+                    *value = 1.0;
+                }
+            }
+        }
+    }
+
+    /// The products, and for each pattern the logarithm of what was taken out of all four (none when nothing was ever small).
+    fn settle(mut self) -> (Vec<[f64; 4]>, Vec<f64>) {
+        self.put_aside();
+        let both = self.out.iter_mut().zip(&self.aside);
+        let taken = both.map(|(four, aside)| together(four, aside)).collect();
+        (self.out, taken)
+    }
+}
+
+/// Puts the four of a pattern together with what was put aside from them, and gives the logarithm of what is left out of all four.
+fn together(four: &mut [f64; 4], aside: &[f64; 4]) -> f64 {
+    if *aside == [0.0; 4] {
+        return 0.0;
+    }
+    let logs: [f64; 4] = std::array::from_fn(|i| aside[i] + four[i].ln());
+    let most = logs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let out = if most < SMALL.ln() && most.is_finite() {
+        most
+    } else {
+        0.0
+    };
+    *four = logs.map(|l| (l - out).exp());
+    out
+}
+
+/// Adds what was taken out of each pattern into `total`. A list that is empty is one of nothing but zeros, as every list is for a
+/// tree of ordinary size, where these cost nothing.
+fn add(total: &mut Vec<f64>, more: &[f64]) {
+    if total.len() < more.len() {
+        total.resize(more.len(), 0.0);
+    }
+    total.iter_mut().zip(more).for_each(|(t, m)| *t += m);
 }
 
 /// An unrooted tree: tips are nodes `0..tips` (in alignment order), inner nodes have three
@@ -390,28 +489,35 @@ impl Tree {
             return value;
         }
         let (first, length) = self.adj[0][0];
-        let below = self.partial(first, 0, sites, q);
-        let p = expm(q, length);
+        let (below, taken) = self.partial(first, 0, sites, q);
+        let p = expm(q, length.max(MIN_BRANCH));
         sites
             .patterns
             .iter()
             .zip(&below)
             .zip(&sites.counts)
-            .map(|((pattern, sub), count)| {
+            .enumerate()
+            .map(|(k, ((pattern, sub), count))| {
                 let l: f64 = (0..4)
                     .filter(|&s| pattern[0] == 4 || usize::from(pattern[0]) == s)
                     .map(|s| freqs[s] * (0..4).map(|x| p[s][x] * sub[x]).sum::<f64>())
                     .sum();
-                count * l.ln()
+                count * (l.ln() + taken.get(k).copied().unwrap_or(0.0))
             })
             .sum()
     }
 
     /// Likelihood of the subtree at `node` (away from `from`) for every pattern, given each
-    /// state at `node`.
-    fn partial(&self, node: usize, from: usize, sites: &Sites, q: &Matrix) -> Vec<[f64; 4]> {
+    /// state at `node`; and beside it, for each pattern, the logarithm of what was taken out of those four (`Product`, `add`).
+    fn partial(
+        &self,
+        node: usize,
+        from: usize,
+        sites: &Sites,
+        q: &Matrix,
+    ) -> (Vec<[f64; 4]>, Vec<f64>) {
         if node < self.tips {
-            return sites
+            let tip = sites
                 .patterns
                 .iter()
                 .map(|p| {
@@ -420,18 +526,19 @@ impl Tree {
                     })
                 })
                 .collect();
+            return (tip, Vec::new());
         }
-        let mut out = vec![[1.0; 4]; sites.patterns.len()];
+        let mut taken = Vec::new();
+        let mut product = Product::new(sites.patterns.len());
         for &(child, length) in self.adj[node].iter().filter(|e| e.0 != from) {
-            let sub = self.partial(child, node, sites, q);
-            let p = expm(q, length);
-            for (o, s) in out.iter_mut().zip(&sub) {
-                for (i, slot) in o.iter_mut().enumerate() {
-                    *slot *= (0..4).map(|x| p[i][x] * s[x]).sum::<f64>();
-                }
-            }
+            let (sub, below) = self.partial(child, node, sites, q);
+            add(&mut taken, &below);
+            // never a branch of no length: every change of base then has a chance, and what `Product` leaves out cannot matter
+            product.times(&expm(q, length.max(MIN_BRANCH)), &sub);
         }
-        out
+        let (out, here) = product.settle();
+        add(&mut taken, &here);
+        (out, taken)
     }
 }
 
@@ -463,6 +570,8 @@ struct EdgeScan {
     /// For each pattern, `freqs[s]` times the likelihood beyond one end given state `s` there, times the likelihood beyond the other end
     /// given state `t` there, at `4 s + t`.
     weights: Vec<[f64; 16]>,
+    /// What was taken out of the likelihoods at the two ends, added over the columns.
+    taken: f64,
 }
 
 impl EdgeScan {
@@ -474,27 +583,34 @@ impl EdgeScan {
         q: &Matrix,
         freqs: &[f64; 4],
     ) -> EdgeScan {
-        let beyond_a = tree.partial(a, b, sites, q);
-        let beyond_b = tree.partial(b, a, sites, q);
+        let (beyond_a, taken_a) = tree.partial(a, b, sites, q);
+        let (beyond_b, taken_b) = tree.partial(b, a, sites, q);
         let weights = beyond_a
             .iter()
             .zip(&beyond_b)
             .map(|(x, y)| std::array::from_fn(|k| freqs[k / 4] * x[k / 4] * y[k % 4]))
             .collect();
-        EdgeScan { weights }
+        let over_columns =
+            |taken: &[f64]| -> f64 { sites.counts.iter().zip(taken).map(|(n, t)| n * t).sum() };
+        EdgeScan {
+            weights,
+            taken: over_columns(&taken_a) + over_columns(&taken_b),
+        }
     }
 
     /// The log-likelihood of the alignment with the branch `length` long.
     fn ln_likelihood(&self, sites: &Sites, q: &Matrix, length: f64) -> f64 {
         let p = expm(q, length);
-        self.weights
+        let scaled: f64 = self
+            .weights
             .iter()
             .zip(&sites.counts)
             .map(|(w, count)| {
                 let l: f64 = w.iter().zip(p.iter().flatten()).map(|(w, p)| w * p).sum();
                 count * l.ln()
             })
-            .sum()
+            .sum();
+        scaled + self.taken
     }
 }
 
@@ -625,6 +741,43 @@ impl Fit {
     }
 }
 
+/// The kappa at which the tree, with the lengths that it has, is likeliest.
+fn best_kappa(tree: &Tree, sites: &Sites, freqs: &[f64; 4]) -> f64 {
+    golden(
+        |x| tree.ln_likelihood(sites, &rate_matrix(x.exp(), freqs), freqs),
+        KAPPA_RANGE.0.ln(),
+        KAPPA_RANGE.1.ln(),
+        LOG_TOLERANCE,
+    )
+    .exp()
+}
+
+/// A given tree is gone over until a round gains next to nothing, so that where its lengths started makes little difference. (The
+/// search for a tree stops sooner: there the models and the trees only have to be ranked.)
+fn polish(found: Fit, tree: &mut Tree, sites: &Sites) -> Fit {
+    let edges = tree.edges();
+    let (mut kappa, mut ln_l) = (found.kappa, found.ln_l);
+    for _ in 0..POLISH_ROUNDS {
+        if found.kind.free_kappa() {
+            kappa = best_kappa(tree, sites, &found.freqs);
+        }
+        let q = rate_matrix(kappa, &found.freqs);
+        optimize_edges(tree, &edges, 1, sites, &q, &found.freqs);
+        let now = tree.ln_likelihood(sites, &q, &found.freqs);
+        let gained = now - ln_l;
+        ln_l = now;
+        if gained < POLISH_GAIN {
+            break;
+        }
+    }
+    Fit {
+        kappa,
+        ln_l,
+        bic: found.bic - 2.0 * (ln_l - found.ln_l),
+        ..found
+    }
+}
+
 /// Fit one model: branch lengths (and kappa) for the topology of `tree`.
 fn fit(kind: Kind, tree: &mut Tree, sites: &Sites) -> Fit {
     let freqs = if kind.free_freqs() {
@@ -638,18 +791,15 @@ fn fit(kind: Kind, tree: &mut Tree, sites: &Sites) -> Fit {
     optimize_edges(tree, &edges, 2, sites, &q_for(kappa), &freqs);
     if kind.free_kappa() {
         for _ in 0..2 {
-            let x = golden(
-                |x| tree.ln_likelihood(sites, &q_for(x.exp()), &freqs),
-                KAPPA_RANGE.0.ln(),
-                KAPPA_RANGE.1.ln(),
-                LOG_TOLERANCE,
-            );
-            kappa = x.exp();
+            kappa = best_kappa(tree, sites, &freqs);
             optimize_edges(tree, &edges, 1, sites, &q_for(kappa), &freqs);
         }
     }
     let ln_l = tree.ln_likelihood(sites, &q_for(kappa), &freqs);
-    let free = (2 * sites.tips - 3)
+    // the branches whose lengths can be told apart: 2n-3 when the tree is binary, fewer when a node has more than three neighbours; a
+    // node with one child (two neighbours, or one at the top) adds a branch and no length that can be told
+    let spare = tree.adj[tree.tips..].iter().filter(|n| n.len() < 3).count();
+    let free = edges.len() - spare
         + usize::from(kind.free_kappa())
         + if kind.free_freqs() { 3 } else { 0 };
     Fit {
@@ -706,6 +856,42 @@ pub fn fit_models(msa: &Msa, topology: &Node) -> Result<Vec<Fit>, String> {
     }))
 }
 
+/// The best model for a tree given from outside, by BIC: its branch lengths and kappa are fitted for each model, its shape is kept.
+/// The tips are matched to the alignment's names, each once; a root of two branches is taken out first. The tree comes back drawn
+/// from its first inner node, with the fitted lengths.
+pub fn fit_tree(msa: &Msa, topology: &Node) -> Result<(Node, Fit), String> {
+    if msa.rows.len() < 3 {
+        return Err("A likelihood needs at least three sequences.".into());
+    }
+    let free = ancestral::unrooted(topology)?;
+    if !ancestral::each_once(&free, &msa.names) {
+        return Err("The tree's tips are not the alignment's sequences, each once.".into());
+    }
+    let sites = sites(msa).ok_or("No column of the alignment holds a base.")?;
+    let mut tree = Tree::from_node(&free, &msa.names).ok_or("The tree could not be read.")?;
+    // the lengths are fitted again, so the file's are only where that starts. Nothing (or less) starts as short as a branch may be,
+    // unless the file gives no length at all; more than a fitted branch may be, or no number, starts from 0.1
+    let none_given = tree.edges().iter().all(|&(a, b)| tree.length(a, b) == 0.0);
+    for (a, b) in tree.edges() {
+        let start = match tree.length(a, b) {
+            _ if none_given => START_BRANCH,
+            t if t < MIN_BRANCH => MIN_BRANCH,
+            t if t <= MAX_BRANCH => t,
+            _ => START_BRANCH,
+        };
+        tree.set_length(a, b, start);
+    }
+    let (best, fitted) = par_map(&Kind::ALL, |&kind| {
+        let mut copy = tree.clone();
+        let found = fit(kind, &mut copy, &sites);
+        (polish(found, &mut copy, &sites), copy)
+    })
+    .into_iter()
+    .min_by(|a, b| a.0.bic.total_cmp(&b.0.bic))
+    .ok_or("No model could be fitted.")?;
+    Ok((fitted.to_node(&msa.names), best))
+}
+
 pub struct MlResult {
     pub tree: Node,
     pub best: Fit,
@@ -713,6 +899,17 @@ pub struct MlResult {
     pub fits: Vec<Fit>,
     /// Where the likelihood was computed when it was not on the processor: the GPUs, with the share of each.
     pub accelerator: Option<String>,
+}
+
+/// The tree code finds a tip by its name: two sequences of one name would leave one of them hanging free of the tree.
+fn names_differ(names: &[String]) -> Result<(), String> {
+    let mut seen = std::collections::HashSet::new();
+    match names.iter().find(|n| !seen.insert(n.as_str())) {
+        Some(twice) => Err(format!(
+            "Two sequences are named {twice}: each needs a name of its own."
+        )),
+        None => Ok(()),
+    }
 }
 
 /// The maximum-likelihood tree of an alignment of at least three sequences.
@@ -728,6 +925,7 @@ fn ml_tree_using(
     if msa.rows.len() < 3 {
         return Err("A likelihood tree needs at least three sequences.".into());
     }
+    names_differ(&msa.names)?;
     let mut sites = sites(msa).ok_or("No column of the alignment holds a base.")?;
     let start = [
         DistanceModel::Kimura2,
@@ -773,6 +971,9 @@ fn ml_tree_using(
         accelerator: sites.accelerator(placed),
     })
 }
+
+#[cfg(test)]
+mod robust_tests;
 
 #[cfg(test)]
 mod tests {

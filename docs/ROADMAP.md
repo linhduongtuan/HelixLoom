@@ -486,14 +486,14 @@ items below.
   **Built (November 2026): a pipeline file runs on the workstation** as a job of its own kind (`flow`, `src/remote/flow.rs`): the files are read here and sent with the pipeline,
   the workstation runs the same function and keeps the answers of the steps in its own folder (`flow-cache` in `--data-dir`, so that a run sent again does only what changed),
   and the same report comes back and opens on the Pipelines page. With the choice on Automatic a run goes there when it passes the limits of the other jobs. Tried on a Mac with
-  the server on the same computer, not across a network (`docs/PIPELINES.md`). **Built, December 2026: a limit on the size of that cache** (`helixloom pipeline prune-cache DATA-DIR/flow-cache --max-size 5g`, by hand or from `cron`; the server does not do it by itself). **Not built:** a cache shared between the workstation and this computer,
+  the server on the same computer, not across a network (`docs/PIPELINES.md`). **Built, December 2026: a limit on the size of that cache** (`helixloom pipeline prune-cache DATA-DIR/flow-cache --max-size 5g`, by hand or from `cron`; and `helixloom serve --flow-cache-size 5g`, which keeps it to that size by itself when a pipeline-file job is over; tried with a server on this computer, not across a network). **Not built:** a cache shared between the workstation and this computer,
   a folder named on the workstation instead of sent. **Built, December 2026: `helixloom pipeline run … --server HOST:PORT --token-file FILE`** (`docs/PIPELINES.md`, *On the workstation*): the files are read here and sent, the report comes back and is written as a run here is; tried with a server on this computer, not across a network. A step that names a file of a setting (`ref=`, `reads=`, `genes=`, `long=`) is now refused by the workstation whichever family it is of (before, the assembly steps were let through to look on its disk).
 * **Caching and resume (M).** A step whose inputs and parameters have not changed is not run again; a failed run resumes
   where it stopped.
   **Built:** with a cache folder every step's answer is kept under a key of the step, its settings, the installed program's version and the input,
   and a step whose key is there is not run again; a run that stopped is resumed by running it again (tests: change one locus and only its steps and
   the gathering step run again; a damaged cache file costs one step). A file that fails is left out of what is gathered and named in the report (exit code 1).
-  **Built, December 2026: `helixloom pipeline prune-cache DIR [--max-size SIZE] [--older-than DAYS]`** (`docs/PIPELINES.md`): the least recently used answers go until the cache fits, and the ones not used for DAYS days (an answer is used when it is made and when a run finds it again). **Not built:** a limit that applies by itself while runs go (the server's `--keep-days` leaves the cache alone), a window button for it, a key that follows the content of a step's program beyond its version line,
+  **Built, December 2026: `helixloom pipeline prune-cache DIR [--max-size SIZE] [--older-than DAYS]`** (`docs/PIPELINES.md`): the least recently used answers go until the cache fits, and the ones not used for DAYS days (an answer is used when it is made and when a run finds it again). **Not built:** a limit that applies by itself to a cache used by runs here with `--cache` (only the workstation's applies by itself, after a job; the age limit has no option of the server), a window button for it, a key that follows the content of a step's program beyond its version line,
   and sharing a cache between computers.
 * **Tool registry (M).** One place that knows each external program (MAFFT, IQ-TREE, primer3, fastp, minimap2, samtools,
   HMMER, MMseqs2, …): how to detect it, its version, how to install it (micromamba or a container), and its licence.
@@ -595,7 +595,7 @@ items below.
 * **Sequence verification (M).** Map Sanger or nanopore reads to the reference, call the consensus, list differences,
   and give a pass or fail with the evidence (the kind of report sequencing services return).
 * **Phylogenetics (M).** IQ-TREE 3 with model finding and ultrafast bootstrap, partitioned models, dating (TreeTime,
-  BEAST2), ancestral reconstruction, tree comparison and tanglegrams.
+  BEAST2), tree comparison and tanglegrams (ancestral reconstruction and alignment trimming are built: 2.16).
 * ★ **Species trees, the rest of the ASTER family** (the ASTRAL core is built, `docs/SPECIES.md`). In the order that pays
   most: **a batch pipeline** from a folder of locus alignments to one gene tree each (IQ-TREE or the built-in methods, on the
   workstation) to the species tree (M, needs 2.1; **built, November 2026**: see 2.1, on this computer and as a workstation job, tried on a Mac only); **weighted ASTRAL** (gene trees with branch lengths or supports as
@@ -859,6 +859,40 @@ rebuilt from its README and paper and the documentation of Mash only; no source 
    Newick and a distance table, bootstrap and jackknife support, the options of mashtree that make sense here. **The hash and the tree
    building are not mashtree's, so its numbers are not reproduced; never compared with it or run on real data.**
 2. **Not planned until asked**: bzip2, zip and `.msh` input, a pipeline step, a window.
+
+### 2.16 Alignments and phylogenetic analysis, further (asked on 7 December 2026)
+
+The owner asked to enhance the functions for alignments and phylogenetic analysis. Both pieces below are written from papers, with no
+program's source read.
+
+1. **`helixloom ancestral`: built, 7 December 2026** (`docs/ANCESTRAL.md`, `src/seq/likelihood/ancestral.rs`): the probability of each
+   base at each column of every inner node of a tree (marginal reconstruction, Yang, Kumar and Nei 1995), on the maximum-likelihood tree
+   or on a tree given (its shape kept, branch lengths and the best model refitted by `fit_tree`), the inner nodes named `Node1`...,
+   FASTA of the ancestors, `N` below a probability asked for, the tree with its inner names, a table of the probabilities. The columns
+   are worked 256 distinct patterns at a time (the answers are still kept for every node and distinct column). **Checked against a separate sum over every
+   state of the inner nodes; not compared with PAML, IQ-TREE or RAxML and never run on real data.**
+2. **`helixloom trim`: built, 7 December 2026** (`docs/TRIM.md`, `src/seq/trim.rs`): columns dropped by their share of gaps or their
+   conservation, a share of columns to keep at least, sequences taken out that cover too little of the columns kept. **trimAl (GPL) was
+   not read or run; its automated thresholds are not reproduced; never run on a real alignment.**
+3. **Not planned until asked**: joint reconstruction, insertions and deletions in ancestors, rate variation, protein and codon models,
+   a window for either, pipeline steps; the majority-rule consensus of several trees and a tanglegram (`treetools` has tree comparison
+   already); trimming by blocks and trimAl's automated thresholds.
+
+### 2.17 Genome completeness, after compleasm (asked on 7 December 2026)
+
+The owner asked to reimplement https://github.com/huangnengCSU/compleasm (Apache-2.0: README, paper and source were read for the rules and
+the file formats; the code is written anew).
+
+1. **`helixloom compleasm`: built, 7 December 2026** (`docs/COMPLEASM.md`, `src/seq/compleasm/`, `src/seq/spliced/`): the reference
+   proteins of a BUSCO lineage aligned to a genome across introns by **the program's own spliced aligner** (words of five amino acids in
+   six frames, chaining, introns cut to the base by residues and splice sites, a search for exons no word anchored), each alignment
+   confirmed by HMMER's `hmmsearch` against the gene's profile, each gene called S, D, F, I, M (and R with `--retrocopy`) by compleasm's
+   rules; `summary.txt`, `full_table.tsv`, `full_table_busco_format.tsv`, `detected_genes.gff`. **Run on made-up genomes only, once also
+   with HMMER 3.4's real `hmmbuild` and `hmmsearch`; no real BUSCO lineage (a download that is not yet allowed) and no real genome;
+   never compared with compleasm, miniprot or BUSCO.** The aligner found every intron of made-up genes at 20 % divergence in 41 of 42
+   and at 35 % in 34 of 42 when last measured (a test guards at least 38 and 28); shorter exons and more distant proteins are missed.
+2. **Not planned until asked**: the two-protein rules of compleasm, its protein mode, `--autolineage`, downloading lineages, a window, a
+   pipeline step, a workstation job; comparing with miniprot and compleasm on a real lineage once one is downloaded.
 
 ### 2.4 Trust
 * ★ **A benchmark page (M).** For every analysis, say how it was checked and how accurate it is (the golden tests already

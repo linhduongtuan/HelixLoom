@@ -72,12 +72,14 @@ fn inside(place: &str) -> Result<PathBuf, String> {
 
 /// The path of a plain file of the package: no link on the way, and a file at the end.
 fn plain_file(dir: &Path, place: &Path) -> Result<PathBuf, String> {
+    // as the package names it, on every system
+    let shown = text_of(place)?;
     let parts: Vec<Component> = place.components().collect();
     let mut path = dir.to_path_buf();
     for (k, part) in parts.iter().enumerate() {
         path.push(part);
         let kind = std::fs::symlink_metadata(&path)
-            .map_err(|e| format!("{}: {e}", place.display()))?
+            .map_err(|e| format!("{shown}: {e}"))?
             .file_type();
         let wanted = if k + 1 == parts.len() {
             kind.is_file()
@@ -87,8 +89,7 @@ fn plain_file(dir: &Path, place: &Path) -> Result<PathBuf, String> {
         // a link is neither a file nor a folder, as `symlink_metadata` tells it
         if !wanted {
             return Err(format!(
-                "{} is a link, or not a file: a package holds plain files only.",
-                place.display()
+                "{shown} is a link, or not a file: a package holds plain files only."
             ));
         }
     }

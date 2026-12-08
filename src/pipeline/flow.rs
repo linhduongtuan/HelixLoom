@@ -701,11 +701,13 @@ impl Cache {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::write(&temporary, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&temporary, self.file(key)).map_err(|e| {
-            let _ = std::fs::remove_file(&temporary);
-            e.to_string()
-        })
+        // a half file left by a write that failed (a full disk) is taken away, as one left by a move that failed is
+        std::fs::write(&temporary, text)
+            .and_then(|()| std::fs::rename(&temporary, self.file(key)))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&temporary);
+                e.to_string()
+            })
     }
 
     /// How many answers a folder keeps, without making the folder if it is not there.

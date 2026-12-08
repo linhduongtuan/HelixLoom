@@ -87,7 +87,7 @@ static DNA_INDEX: [i8; 256] = index_table(DNA, true);
 
 /// The place of a letter in the alphabet; `None` for a gap and for any letter that is not a residue of it (X, B, Z, N...),
 /// which count as gaps. U is T.
-fn symbol(c: u8, protein: bool) -> Option<usize> {
+pub(crate) fn symbol(c: u8, protein: bool) -> Option<usize> {
     let table = if protein { &PROTEIN_INDEX } else { &DNA_INDEX };
     usize::try_from(table[usize::from(c)]).ok()
 }

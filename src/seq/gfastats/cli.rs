@@ -7,6 +7,7 @@ use super::write::{self, Format, Layout};
 use super::Assembly;
 use crate::seq::gzip;
 use std::io::{Read as _, Write as _};
+use std::path::Path;
 
 pub const USAGE: &str = "\
 Usage: helixloom gfastats INPUT [GENOME_SIZE] [NAME[:START-END]] [options]
@@ -262,10 +263,21 @@ fn pack(text: String, zipped: bool) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("Could not compress the output: {e}"))
 }
 
+/// Whether two paths name one file: when both are there, the same one; when neither is, the same folder and name, cases apart, since
+/// some disks do not tell cases apart.
 pub(crate) fn same_file(a: &str, b: &str) -> bool {
+    let place = |p: &str| {
+        let p = Path::new(p);
+        let folder = p.parent().filter(|f| !f.as_os_str().is_empty());
+        let folder = folder.unwrap_or(Path::new("."));
+        let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+        let name = folder.join(p.file_name().unwrap_or_default());
+        name.to_string_lossy().to_lowercase()
+    };
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(x), Ok(y)) => x == y,
-        _ => a == b,
+        (Err(_), Err(_)) => place(a) == place(b),
+        _ => false,
     }
 }
 
@@ -286,15 +298,26 @@ fn may_write(path: &str, input: &str, a: &Args) -> Result<(), String> {
             "{path} is read by this run: it is not written over."
         ));
     }
+    can_be_put(path)
+}
+
+/// Whether an output could be put at `path`: it has a name, and what is there, if anything, is a plain file.
+pub(crate) fn can_be_put(path: &str) -> Result<(), String> {
+    if path.is_empty() {
+        return Err("Could not write a file with an empty name.".into());
+    }
     if std::fs::metadata(path).is_ok_and(|m| !m.is_file()) {
         return Err(format!("Could not write {path}: it is not a plain file."));
     }
     Ok(())
 }
 
-/// Writes every file beside its place, and only when all are there puts each in its place: when one cannot be written, none is. Another
-/// name of a file that is replaced (a hard link) keeps what it had.
+/// Writes every file beside its place, and only when all are there puts each in its place: when one cannot be written beside its
+/// place, no file is touched (one that is locked in its place is only found out at its turn). Another name of a file that is replaced
+/// (a hard link) keeps what it had.
 pub(crate) fn put(files: &[(&str, Vec<u8>)]) -> Result<(), String> {
+    // an empty name or a place that holds a folder would only be found out when the files before it had taken theirs
+    files.iter().try_for_each(|(path, _)| can_be_put(path))?;
     let mut made = Vec::new();
     let done = beside(files, &mut made).and_then(|()| {
         made.iter().try_for_each(|(temp, path)| {
@@ -316,10 +339,20 @@ fn beside<'a>(
     made: &mut Vec<(String, &'a str)>,
 ) -> Result<(), String> {
     for (i, (path, bytes)) in files.iter().enumerate() {
+        // the very same output asked for twice is written once
+        if files[..i].iter().any(|(p, b)| p == path && b == bytes) {
+            continue;
+        }
         let bad = |e: std::io::Error| format!("Could not write {path}: {e}");
-        let temp = format!("{path}.{}.{i}.tmp", std::process::id());
+        // one name for one file, so that the disk itself tells of two names that are one to it (case, accents)
+        let temp = format!("{path}.{}.tmp", std::process::id());
         // never a file that is there already
-        let mut file = std::fs::File::create_new(&temp).map_err(bad)?;
+        let mut file = std::fs::File::create_new(&temp).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => format!(
+                "Could not write {path}: another output is the same file, or {temp} is there already."
+            ),
+            _ => bad(e),
+        })?;
         made.push((temp, path));
         file.write_all(bytes).map_err(bad)?;
     }

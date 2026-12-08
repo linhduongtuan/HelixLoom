@@ -9,7 +9,6 @@ use crate::seq::kmer::check_k;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
-use std::path::Path;
 
 pub const USAGE: &str = "\
 Usage: helixloom mashtree [options] GENOME...
@@ -172,25 +171,10 @@ fn names(files: &[String], trunc: usize) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// Whether two outputs would be one file: the same one when they are there; when neither is, the same folder and name, case apart,
-/// since some disks do not tell cases apart.
-fn one_file(a: &str, b: &str) -> bool {
-    let place = |p: &str| {
-        let p = Path::new(p);
-        let folder = p.parent().filter(|f| !f.as_os_str().is_empty());
-        let folder = folder.unwrap_or(Path::new("."));
-        let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-        let name = folder.join(p.file_name().unwrap_or_default());
-        name.to_string_lossy().to_lowercase()
-    };
-    let there = |p: &str| Path::new(p).exists();
-    same_file(a, b) || (!there(a) && !there(b) && place(a) == place(b))
-}
-
 /// An output may not be a file that the run reads, nor the other output, nor anything that is not a plain file.
 fn may_write(a: &Args, inputs: &[String]) -> Result<(), String> {
     if let (Some(tree), Some(matrix)) = (&a.outtree, &a.outmatrix) {
-        if one_file(tree, matrix) {
+        if same_file(tree, matrix) {
             return Err("--outtree and --outmatrix name one file.".into());
         }
     }

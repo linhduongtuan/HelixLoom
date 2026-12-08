@@ -1384,6 +1384,92 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         group: TREES,
+        analysis: "Ancestral sequences by maximum likelihood",
+        standard: Standard::Independent,
+        against: "The probability of each base at each inner node of a four-tip tree worked out separately as a sum over every state of both inner nodes (JC69, F81 and HKY85, with gaps and a column of gaps); the same tree drawn from another inner node; the columns worked one, seven and a thousand at a time.",
+        result: "The probabilities agree with the separate sum to 1e-5 and add to 1; the other root gives the same probabilities at the same nodes; the chunk size changes nothing.",
+        limits: "The transition probabilities in the separate sum are the program's own (checked on their own under the likelihood). Not compared with PAML, IQ-TREE or RAxML on the same alignment, and never run on real data. Only each node's most probable base is given, not the most probable set of states (joint reconstruction); no insertions or deletions, no rate variation between sites, DNA only.",
+        tests: &[
+            (
+                "src/seq/likelihood/ancestral/tests.rs",
+                "the_probabilities_are_those_of_a_sum_over_every_state_of_the_other_inner_node",
+            ),
+            (
+                "src/seq/likelihood/ancestral/tests.rs",
+                "a_tree_drawn_from_another_inner_node_gives_the_same_probabilities_at_the_same_places",
+            ),
+            (
+                "src/seq/likelihood/ancestral/tests.rs",
+                "the_columns_may_be_worked_a_few_at_a_time_and_give_the_same_answer",
+            ),
+            (
+                "src/seq/likelihood/ancestral/tests.rs",
+                "the_state_of_each_node_is_the_one_its_tips_agree_on_and_a_column_without_a_base_is_a_gap",
+            ),
+        ],
+    },
+    Check {
+        group: TREES,
+        analysis: "Alignment trimming by gaps, conservation and coverage",
+        standard: Standard::Known,
+        against: "Small alignments whose columns and sequences to keep were worked out by hand: gap shares at and either side of the threshold, DNA and protein columns of one residue against an even mix, the best dropped columns coming back, a sequence that covers too little of the columns kept, and the columns only that sequence had.",
+        result: "Every kept column and removed sequence is the one worked out by hand; rules that ask for nothing change nothing.",
+        limits: "Not compared with trimAl or any other program, and never run on a real alignment. The rules are this program's own (trimAl is GPL and was not read) and none of trimAl's automated thresholds is reproduced; whether trimmed alignments give better trees is not measured.",
+        tests: &[
+            (
+                "src/seq/trim/tests.rs",
+                "a_column_with_more_gaps_than_the_share_is_dropped_and_the_share_itself_stays",
+            ),
+            (
+                "src/seq/trim/tests.rs",
+                "a_column_less_conserved_than_asked_is_dropped_by_residues_not_by_gaps",
+            ),
+            (
+                "src/seq/trim/tests.rs",
+                "at_least_a_share_of_the_columns_is_kept_the_best_dropped_ones_coming_back",
+            ),
+            (
+                "src/seq/trim/tests.rs",
+                "a_sequence_that_covers_too_little_goes_and_then_the_columns_only_it_had",
+            ),
+        ],
+    },
+    Check {
+        group: ALIGNMENT,
+        analysis: "Genome completeness by a BUSCO lineage (compleasm)",
+        standard: Standard::Known,
+        against: "Hand-worked cases for each rule of the calls (the length a hit needs for each release of the lineage, single, duplicated, fragmented, interspaced, retrocopy, missing); the table of hmmsearch read against the HMMER 3.4 User's Guide; the spliced aligner on genes made up for the test, with introns of three phases on both strands, a frameshift and a second copy; and a whole run on a made-up genome with a gene of each kind, also with HMMER 3.4's own hmmbuild and hmmsearch.",
+        result: "Every rule gives the answer worked out by hand. The aligner found every intron of 42 of 42 made-up genes with an identical reference, and when last measured 41 of 42 at 20 % of residues changed and 34 of 42 at 35 % (the test guards at least 38 and 28), with 95 % or more of the boundaries to the base at 20 %; the whole run called the six genes S, S, F, D, M and R as they were made, with the real HMMER as with a stand-in.",
+        limits: "Never run on a real genome or a real BUSCO lineage (the columns of its cutoff files are from compleasm's source), and never compared with compleasm, miniprot or BUSCO, so its percentages may differ from theirs. The aligner is the program's own (miniprot was not read): it misses exons of under about twelve residues and proteins that share no word of five residues with their gene. The two-protein rules of compleasm are left out. Speed and memory were measured once, on a 30 Mb random genome with one protein (289 MB, about 2 seconds), and not on a real genome or a whole lineage.",
+        tests: &[
+            (
+                "src/seq/compleasm/classify/tests.rs",
+                "a_hit_is_complete_by_the_rule_of_its_release",
+            ),
+            (
+                "src/seq/compleasm/classify/tests.rs",
+                "several_complete_hits_are_single_on_one_run_and_duplicated_apart",
+            ),
+            (
+                "src/seq/compleasm/hmm/tests.rs",
+                "only_the_alignments_of_the_best_protein_that_reach_the_cutoff_stay_with_the_profiles_numbers",
+            ),
+            (
+                "src/seq/spliced/tests.rs",
+                "a_gene_with_three_introns_in_three_phases_is_found_with_every_boundary_to_the_base",
+            ),
+            (
+                "src/seq/spliced/tests.rs",
+                "made_up_genes_are_found_with_every_intron_as_far_as_their_references_allow",
+            ),
+            (
+                "src/seq/compleasm/run/tests.rs",
+                "every_kind_of_gene_in_a_made_up_genome_is_called_as_it_was_made",
+            ),
+        ],
+    },
+    Check {
+        group: TREES,
         analysis: "Bayesian trees",
         standard: Standard::Known,
         against: "Two cases whose answer is known: with no data the sampler must give back its priors, and with clear data it must find the true split in every run.",
