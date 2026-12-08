@@ -298,6 +298,14 @@ fn may_write(path: &str, input: &str, a: &Args) -> Result<(), String> {
             "{path} is read by this run: it is not written over."
         ));
     }
+    can_be_put(path)
+}
+
+/// Whether an output could be put at `path`: it has a name, and what is there, if anything, is a plain file.
+pub(crate) fn can_be_put(path: &str) -> Result<(), String> {
+    if path.is_empty() {
+        return Err("Could not write a file with an empty name.".into());
+    }
     if std::fs::metadata(path).is_ok_and(|m| !m.is_file()) {
         return Err(format!("Could not write {path}: it is not a plain file."));
     }
@@ -309,14 +317,7 @@ fn may_write(path: &str, input: &str, a: &Args) -> Result<(), String> {
 /// (a hard link) keeps what it had.
 pub(crate) fn put(files: &[(&str, Vec<u8>)]) -> Result<(), String> {
     // an empty name or a place that holds a folder would only be found out when the files before it had taken theirs
-    for (path, _) in files {
-        if path.is_empty() {
-            return Err("Could not write a file with an empty name.".into());
-        }
-        if std::fs::metadata(path).is_ok_and(|m| !m.is_file()) {
-            return Err(format!("Could not write {path}: it is not a plain file."));
-        }
-    }
+    files.iter().try_for_each(|(path, _)| can_be_put(path))?;
     let mut made = Vec::new();
     let done = beside(files, &mut made).and_then(|()| {
         made.iter().try_for_each(|(temp, path)| {

@@ -2,7 +2,7 @@
 
 use super::{newick_with_names, reconstruct, Reconstruction};
 use crate::seq::alnstats::is_protein;
-use crate::seq::gfastats::cli::{put, same_file};
+use crate::seq::gfastats::cli::{can_be_put, put, same_file};
 use crate::seq::gzip;
 use crate::seq::likelihood::{fit_tree, ml_tree, Fit};
 use crate::seq::msa::Msa;
@@ -167,6 +167,8 @@ fn may_write(a: &Args) -> Result<(), String> {
         if writes[..i].iter().any(|before| same_file(path, before)) {
             return Err(format!("{path} is asked for twice."));
         }
+        // now, not after a search for a tree
+        can_be_put(path)?;
     }
     Ok(())
 }

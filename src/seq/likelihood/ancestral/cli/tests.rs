@@ -276,3 +276,14 @@ fn a_length_that_the_file_does_not_give_is_not_read_as_one_it_does() {
     assert!(!written.contains("NaN"), "{written}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_output_that_cannot_be_put_is_refused_before_the_work() {
+    let dir = folder("place");
+    // an alignment that the work would refuse for another reason, had it begun
+    let protein = put_file(&dir, "p.fa", ">a\nMKWF\n>b\nMKWY\n>c\nMKWF\n");
+    let sub = dir.to_string_lossy().into_owned();
+    assert!(fault(&["--probabilities", &sub, &protein]).contains("not a plain file"));
+    assert!(fault(&["--out", "", &protein]).contains("empty name"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
