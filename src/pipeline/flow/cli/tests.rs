@@ -376,7 +376,7 @@ fn a_pipeline_is_exported_as_two_workflows_that_read_the_folder() {
     assert!(
         snake.contains(&format!(
             "glob_wildcards(\"{}/{{sample}}.fasta\")",
-            canonical.display()
+            crate::pipeline::flow::export::in_workflow(canonical.display().to_string())
         )),
         "{snake}"
     );

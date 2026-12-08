@@ -62,6 +62,24 @@ pub fn check_folder(path: &str) -> Result<(), String> {
     }
 }
 
+/// A Windows path as a workflow can hold it: without the `\\?\` that `canonicalize` puts in front, and with `/` between folders.
+fn forward(path: &str) -> String {
+    match path.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!("//{share}"),
+        None => path.strip_prefix(r"\\?\").unwrap_or(path).to_string(),
+    }
+    .replace('\\', "/")
+}
+
+/// A canonical path as it is written into a workflow. A backslash in a name elsewhere is part of the name, and is refused.
+pub(crate) fn in_workflow(canonical: String) -> String {
+    if cfg!(windows) {
+        forward(&canonical)
+    } else {
+        canonical
+    }
+}
+
 /// The folder (as an absolute path) and the ending of the files in it that a pipeline taking `kind` reads. A workflow finds its files
 /// by one ending, so a folder that has two is refused.
 pub fn source_of(dir: &Path, kind: Kind) -> Result<Source, String> {
@@ -100,6 +118,7 @@ pub fn source_of(dir: &Path, kind: Kind) -> Result<Source, String> {
         .map_err(|e| format!("Could not find {}: {e}", dir.display()))?
         .display()
         .to_string();
+    let folder = in_workflow(folder);
     check_folder(&folder)?;
     Ok(Source { folder, ext })
 }

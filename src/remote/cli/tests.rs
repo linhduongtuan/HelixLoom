@@ -108,7 +108,9 @@ fn every_option_is_read() {
     );
     assert_eq!(c.flow_cache_size, Some(1_500_000_000));
     assert_eq!(c.name, "lab GPU");
-    assert_eq!(c.data_dir, PathBuf::from("/var/lib/helixloom"));
+    // made absolute, which on Windows puts the drive in front
+    let data = std::path::absolute("/var/lib/helixloom").unwrap();
+    assert_eq!(c.data_dir, data);
 }
 
 #[test]

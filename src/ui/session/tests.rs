@@ -76,10 +76,16 @@ fn a_recent_file_goes_to_the_top_once_and_the_list_has_a_limit() {
 #[test]
 fn recent_files_are_kept_across_runs_latest_first_and_a_file_that_has_gone_is_left_out() {
     let folder = Folder::new();
+    // Windows allows no tab in a name
+    let odd = if cfg!(windows) {
+        "c with space.gb"
+    } else {
+        "c with\ttab.gb"
+    };
     let (a, b, c) = (
         folder.file("a.gb", "x"),
         folder.file("b.gb", "x"),
-        folder.file("c with\ttab.gb", "x"),
+        folder.file(odd, "x"),
     );
     let store = folder.store();
     assert!(store.recent().is_empty());

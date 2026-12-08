@@ -316,6 +316,9 @@ pub fn respond_with<W: Write>(
     out.flush()
 }
 
+/// The most that one write is given.
+const MOST_AT_ONCE: usize = 64 << 10;
+
 /// A connection that can be read or written only until a deadline. A timeout on each read is not enough: a sender that gives one
 /// byte just before every timeout would hold the connection, and the thread and place it takes, for hours.
 pub struct Within<'a> {
@@ -386,7 +389,8 @@ impl Write for Within<'_> {
             ));
         }
         let _ = self.stream.set_write_timeout(Some(left.min(self.idle)));
-        match (&*self.stream).write(bytes) {
+        // a piece at a time: Windows takes whatever one call hands it, however large, and the deadline would never be seen
+        match (&*self.stream).write(&bytes[..bytes.len().min(MOST_AT_ONCE)]) {
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Err(
                 std::io::Error::new(ErrorKind::TimedOut, "The receiver took too long."),
             ),
@@ -557,8 +561,14 @@ mod tests {
         let started = Instant::now();
         let mut out =
             Within::new(&stream, Duration::from_millis(300)).idle(Duration::from_secs(60));
-        let big = vec![0u8; 256 << 20];
-        let why = out.write_all(&big).expect_err("given up");
+        let piece = vec![0u8; 1 << 20];
+        assert!(out.write(&piece).expect("a first piece") <= MOST_AT_ONCE);
+        // written until it is given up, however much the system is ready to hold for a reader that takes nothing
+        let why = loop {
+            if let Err(e) = out.write_all(&piece) {
+                break e;
+            }
+        };
         assert_eq!(why.kind(), ErrorKind::TimedOut);
         assert!(
             started.elapsed() < Duration::from_secs(3),

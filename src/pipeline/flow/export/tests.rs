@@ -280,13 +280,8 @@ fn the_extension_of_the_files_is_found_and_a_folder_that_has_two_is_refused() {
     std::fs::write(dir.join("notes.txt"), "not read").expect("a file");
     let found = wanted(Kind::Alignment).expect("a source");
     assert_eq!(found.ext, "fasta");
-    assert_eq!(
-        found.folder,
-        std::fs::canonicalize(&dir)
-            .expect("a path")
-            .display()
-            .to_string()
-    );
+    let canonical = std::fs::canonicalize(&dir).expect("a path");
+    assert_eq!(found.folder, in_workflow(canonical.display().to_string()));
     std::fs::write(dir.join("c.fa"), ">x\nAC\n").expect("a file");
     let said = wanted(Kind::Alignment).unwrap_err();
     assert!(
@@ -303,6 +298,14 @@ fn the_extension_of_the_files_is_found_and_a_folder_that_has_two_is_refused() {
     let said = wanted(Kind::Alignment).unwrap_err();
     assert!(said.contains("packed with gzip"), "{said}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_windows_folder_is_written_with_slashes_and_without_its_long_prefix() {
+    assert_eq!(forward(r"\\?\C:\data\loci"), "C:/data/loci");
+    assert_eq!(forward(r"\\?\UNC\server\share\loci"), "//server/share/loci");
+    assert_eq!(forward(r"C:\data"), "C:/data");
+    check_folder(&forward(r"\\?\C:\Users\RUNNER~1\loci")).unwrap();
 }
 
 #[test]
