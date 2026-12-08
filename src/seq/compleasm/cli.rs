@@ -4,7 +4,7 @@ use super::lineage::{Lineage, Odb};
 use super::report;
 use super::run::{run as run_lineage, Options};
 use crate::pipeline::tools;
-use crate::seq::gfastats::cli::{put, same_file};
+use crate::seq::gfastats::cli::{can_be_put, put, same_file};
 use crate::seq::gzip;
 use crate::seq::spliced::index::{memory, word_length};
 use crate::seq::spliced::{Genome, Params};
@@ -197,10 +197,7 @@ fn run_inner(args: &[String]) -> Result<(String, Vec<String>), String> {
         return Err(format!("{path} is the genome: it is not written over."));
     }
     // a report's place that holds a folder or the like would only be found out after the work
-    let taken = |p: &&&str| std::fs::metadata(p).is_ok_and(|m| !m.is_file());
-    if let Some(path) = paths.iter().find(taken) {
-        return Err(format!("Could not write {path}: it is not a plain file."));
-    }
+    paths.iter().try_for_each(|p| can_be_put(p))?;
     let k = word_length(genome.bases());
     // said at once: the work takes long on a big genome
     eprintln!(
