@@ -257,3 +257,22 @@ fn gaps_in_the_file_are_kept_and_a_column_of_gaps_has_no_base() {
     );
     assert!(!table.contains("\t3\t") && !table.contains("\t6\t"));
 }
+
+#[test]
+fn a_length_that_the_file_does_not_give_is_not_read_as_one_it_does() {
+    let tree = read_tree("(a,b:0.2,c);").unwrap();
+    let lengths: Vec<f64> = tree.children.iter().map(|c| c.length).collect();
+    assert!(
+        lengths[0].is_nan() && lengths[1] == 0.2 && lengths[2].is_nan(),
+        "{lengths:?}"
+    );
+    // and a rooted tree of no lengths at all is fitted
+    let dir = folder("no-lengths");
+    let (alignment, _) = five(&dir);
+    let tree = put_file(&dir, "none.nwk", "((a,b),((c,d),e));");
+    let out = dir.join("out.nwk").to_string_lossy().into_owned();
+    run_inner(&args(&["--tree", &tree, "--tree-out", &out, &alignment])).unwrap();
+    let written = std::fs::read_to_string(out).unwrap();
+    assert!(!written.contains("NaN"), "{written}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

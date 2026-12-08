@@ -197,6 +197,73 @@ fn the_bic_of_a_given_tree_counts_the_branches_that_it_has() {
 }
 
 #[test]
+fn a_node_with_one_child_adds_nothing_to_the_bic() {
+    let msa = Msa {
+        names: names(4),
+        rows: ["ACGTAGGA", "ACGAACGT", "TCGTACGT", "ACGTACGG"]
+            .map(|r| r.as_bytes().to_vec())
+            .to_vec(),
+    };
+    let tree = |first: Node| {
+        let pair = Node::inner(vec![first, leaf(1, 0.1)]);
+        Node::inner(vec![pair, leaf(2, 0.1), leaf(3, 0.1)])
+    };
+    let plain = fit_tree(&msa, &tree(leaf(0, 0.1))).unwrap().1;
+    let mut wrapped = leaf(0, 0.1);
+    for _ in 0..3 {
+        wrapped = Node {
+            length: 0.1,
+            ..Node::inner(vec![wrapped])
+        };
+    }
+    let chained = fit_tree(&msa, &tree(wrapped)).unwrap().1;
+    assert!(
+        (plain.bic - chained.bic).abs() < 0.05,
+        "{} against {}",
+        chained.bic,
+        plain.bic
+    );
+}
+
+#[test]
+fn branches_of_no_length_lose_no_state_of_a_large_tree() {
+    // 800 A on one node and 1,000 C on another, both joined to a third (which has one more A) by branches of no length: seen from
+    // the third, each group has all but one of its states too small to be written down, and each a different one left
+    let (a, c) = (800, 1000);
+    let mut bases = vec![b'A'; a];
+    bases.extend(vec![b'C'; c]);
+    bases.push(b'A');
+    let msa = column(&bases);
+    let group = |tips: std::ops::Range<usize>| Node {
+        length: 0.0,
+        ..Node::inner(tips.map(|i| leaf(i, 0.1)).collect())
+    };
+    let root = Node::inner(vec![group(0..a), group(a..a + c), leaf(a + c, 0.1)]);
+    let (q, freqs) = (rate_matrix(1.0, &[0.25; 4]), [0.25; 4]);
+    let (p, short) = (expm(&q, 0.1), expm(&q, MIN_BRANCH));
+    let sum = |terms: [f64; 4]| {
+        let most = terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        most + terms.iter().map(|t| (t - most).exp()).sum::<f64>().ln()
+    };
+    // in logarithms: each group's four, carried over a branch as short as a branch may be, and the three met in the middle
+    let carried = |tips: usize, base: usize| {
+        let at: [f64; 4] = std::array::from_fn(|s| tips as f64 * p[s][base].ln());
+        std::array::from_fn::<f64, 4, _>(|r| sum(std::array::from_fn(|s| short[r][s].ln() + at[s])))
+    };
+    let (from_a, from_c) = (carried(a, 0), carried(c, 1));
+    let by_hand = sum(std::array::from_fn(|r| {
+        0.25f64.ln() + from_a[r] + from_c[r] + p[r][0].ln()
+    }));
+    let sites = sites(&msa).unwrap();
+    let tree = Tree::from_node(&root, &msa.names).unwrap();
+    let whole = tree.ln_likelihood(&sites, &q, &freqs);
+    assert!(
+        (whole - by_hand).abs() < 1e-9 * by_hand.abs(),
+        "{whole} {by_hand}"
+    );
+}
+
+#[test]
 fn an_ancestor_with_a_thousand_neighbours_still_gets_its_probabilities() {
     let n = 1000;
     let star = Node::inner((0..n).map(|i| leaf(i, 1.0)).collect());

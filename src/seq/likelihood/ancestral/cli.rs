@@ -100,7 +100,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
 
 /// The first tree of Newick text; more than one is refused rather than one of them chosen.
 fn read_tree(text: &str) -> Result<Node, String> {
-    let mut trees = NwTree::parse_all(text)?;
+    // a length that is not written stays no number, for the fit to start where it starts without one
+    let mut trees = NwTree::parse_all_raw(text)?;
     if trees.len() > 1 {
         return Err(format!(
             "The tree file holds {} trees: name a file of one.",
