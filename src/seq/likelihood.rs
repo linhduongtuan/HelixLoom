@@ -490,7 +490,7 @@ impl Tree {
         }
         let (first, length) = self.adj[0][0];
         let (below, taken) = self.partial(first, 0, sites, q);
-        let p = expm(q, length);
+        let p = expm(q, length.max(MIN_BRANCH));
         sites
             .patterns
             .iter()
@@ -533,7 +533,8 @@ impl Tree {
         for &(child, length) in self.adj[node].iter().filter(|e| e.0 != from) {
             let (sub, below) = self.partial(child, node, sites, q);
             add(&mut taken, &below);
-            product.times(&expm(q, length), &sub);
+            // never a branch of no length: every change of base then has a chance, and what `Product` leaves out cannot matter
+            product.times(&expm(q, length.max(MIN_BRANCH)), &sub);
         }
         let (out, here) = product.settle();
         add(&mut taken, &here);
@@ -795,8 +796,12 @@ fn fit(kind: Kind, tree: &mut Tree, sites: &Sites) -> Fit {
         }
     }
     let ln_l = tree.ln_likelihood(sites, &q_for(kappa), &freqs);
-    // the branches that this tree has: 2n-3 when it is binary, fewer when a node has more than three neighbours
-    let free = edges.len() + usize::from(kind.free_kappa()) + if kind.free_freqs() { 3 } else { 0 };
+    // the branches whose lengths can be told apart: 2n-3 when the tree is binary, fewer when a node has more than three neighbours; a
+    // node with one child (two neighbours, or one at the top) adds a branch and no length that can be told
+    let spare = tree.adj[tree.tips..].iter().filter(|n| n.len() < 3).count();
+    let free = edges.len() - spare
+        + usize::from(kind.free_kappa())
+        + if kind.free_freqs() { 3 } else { 0 };
     Fit {
         kind,
         ln_l,

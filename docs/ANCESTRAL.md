@@ -22,7 +22,7 @@ helixloom ancestral --tree tree.nwk --tree-out named.nwk --probabilities states.
   treats trees as unrooted. A file of more than one tree is refused. The file's lengths are only where the fitting starts: the tree is
   gone over until a round gains less than 0.001 in log-likelihood (10 rounds at the most, which sequences that are nearly random can
   use up while still gaining). A length of 0 or less starts at 0.000001
-  (from 0.1 when the file gives no length at all), one above 5 or not a number from 0.1. Where a node has more than three neighbours
+  (from 0.1 when every length is 0); one that is not written, above 5 or not a number starts from 0.1. Where a node has more than three neighbours
   the fit can stop short of the best lengths, and the file's lengths can then change the answer.
 * The inner nodes are named `Node1`, `Node2`, … in the order the tree is read from its root; a sequence named like that is refused.
   Their sequences are written as FASTA to the standard output (or `--out`). The model, the number of nodes and the tree with its inner
