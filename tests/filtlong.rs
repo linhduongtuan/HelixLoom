@@ -1,6 +1,6 @@
 //! `helixloom filtlong` as a program: its help and version, its exit codes, the standard input and output, and a reader that stops early.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -137,6 +137,7 @@ fn leftovers() -> usize {
 #[cfg(unix)]
 #[test]
 fn a_reader_that_stops_early_ends_the_program_quietly() {
+    use std::io::Read as _;
     let dir = folder("pipe");
     let path = dir.join("reads.fastq");
     // 5,000 reads of 1,000 bases: far more than a pipe holds

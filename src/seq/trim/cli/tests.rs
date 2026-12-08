@@ -128,3 +128,22 @@ fn help_is_not_a_failure() {
     assert_eq!(run(&args(&["--help"])), 0);
     assert_eq!(run(&[]), 0);
 }
+
+#[test]
+fn one_new_file_named_two_ways_is_asked_for_twice_and_nothing_is_written() {
+    let dir = folder("two-ways");
+    let alignment = put_file(&dir, "in.fa", FILE);
+    let out = format!("{}/out.fa", dir.display());
+    let again = format!("{}/./out.fa", dir.display());
+    let said = fault(&[
+        "--max-gaps",
+        "0.5",
+        "--out",
+        &out,
+        "--columns",
+        &again,
+        &alignment,
+    ]);
+    assert!(said.contains("asked for twice"), "{said}");
+    assert!(!Path::new(&out).exists());
+}

@@ -9,13 +9,14 @@
 //! sequence has a base has no ancestral base either.
 //!
 //! The likelihood of what lies beyond each end of each branch is worked out once (not once for each node), a few hundred columns at a
-//! time, so that the memory is the number of branches times that, not times the length of the alignment.
+//! time, so that this working memory is the number of branches times that, not times the length of the alignment. The answers are kept
+//! for every inner node and distinct column.
 //!
 //! Not done: reconstruction of insertions and deletions (a column is given a base in every ancestor when any sequence has one),
 //! joint reconstruction (the most probable *set* of ancestral states, which can differ from the most probable state of each node),
 //! rate variation between columns, and the amino acids and codons of proteins (as in `likelihood`, DNA only).
 
-use super::{expm, rate_matrix, sites, state, Fit, Matrix, Tree, MIN_BRANCH};
+use super::{expm, rate_matrix, sites, state, Fit, Matrix, Product, Tree, MIN_BRANCH};
 use crate::seq::msa::Msa;
 use crate::seq::tree::Node;
 use std::collections::HashMap;
@@ -99,7 +100,7 @@ impl Work<'_> {
 
     /// For each pattern and each state at `node`, the product over its neighbours but `from` of what lies beyond them.
     fn product(&mut self, node: usize, from: usize) -> Vec<[f64; 4]> {
-        let mut out = vec![[1.0; 4]; self.patterns.len()];
+        let mut product = Product::new(self.patterns.len());
         let edges: Vec<(usize, f64)> = self.tree.adj[node]
             .iter()
             .filter(|e| e.0 != from)
@@ -108,13 +109,10 @@ impl Work<'_> {
         for (child, length) in edges {
             self.ensure(child, node);
             let p = expm(self.q, length.max(MIN_BRANCH));
-            for (o, s) in out.iter_mut().zip(&self.beyond[&(child, node)]) {
-                for (i, slot) in o.iter_mut().enumerate() {
-                    *slot *= (0..4).map(|x| p[i][x] * s[x]).sum::<f64>();
-                }
-            }
+            product.times(&p, &self.beyond[&(child, node)]);
         }
-        out
+        // only the proportions are wanted: what is taken out of all four does not matter here
+        product.settle().0
     }
 
     /// Work out, once, what lies at and beyond `node`, seen from `from`. Each pattern's four numbers are scaled so that the largest is

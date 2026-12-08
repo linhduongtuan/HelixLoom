@@ -25,7 +25,7 @@ needed. A share is a number from 0 to 1.
 | Option | Meaning |
 |---|---|
 | `--max-gaps F` | drop a column in which **more than** this share of the sequences have a gap (`-` or `.`) |
-| `--min-conservation S` | drop a column whose conservation score is **below** this: one minus the entropy of the column over its largest value (1 for one residue, 0 for an even mix of all), the residues weighted so that near copies count less; gaps do not count (they have their own rule) |
+| `--min-conservation S` | drop a column whose conservation score is **below** this: one minus the entropy of the column over its largest value (1 for one residue, exactly; 0 for an even mix of all), the residues weighted so that near copies count less. Gaps do not count (they have their own rule), and neither do letters that are not residues (N in DNA; X, B, Z, U and O in protein; in DNA a U is a T), so a column of one residue and N's scores 1 |
 | `--min-coverage F` | take out a sequence that has a residue in **less than** this share of the columns kept; then the columns in which no sequence is left with a residue go too |
 | `--keep-at-least P` | keep at least this share of the columns: if the rules leave fewer, the best of the dropped ones come back (fewest gaps, then the most conserved, then the first) |
 | `--out FILE`, `--columns FILE` | write the alignment, or the kept columns (counted from 1 in the alignment given, one a line), to a file; neither may be the alignment or the other |

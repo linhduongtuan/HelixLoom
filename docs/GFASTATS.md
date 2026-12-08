@@ -40,7 +40,7 @@ A gap or a jump longer than 2^30, or a segment said to be longer than 2^40, is r
 * `-o fasta|fastq|gfa|gfa2`, or file names with those endings, `.gz` to compress. FASTA and FASTQ give the paths, then each segment that no
   path holds. FASTQ writes `!` where there is no quality. With a file, the summary is written to standard output too.
 * A file is never written over when the run reads it (the input or a list of changes), nor is anything that is not a plain file. All
-  outputs are first written beside their places (`NAME.<number>.tmp`) and then put there, so that when one cannot be written, none is.
+  outputs are first written beside their places (`NAME.<number>.tmp`) and then put there, so that when one cannot be written there, none is touched (an output that is locked in its place is only found at its turn).
   Because a file is replaced rather than written into, another name for it (a hard link) keeps the old content.
 
 ## Changes, in the order they are made
