@@ -66,7 +66,7 @@ the rest (limitations, summary, the legends of the supplement) was read through 
   the 300 and 200 bases of the alignments, the 1 kb and 0.4 of the score); the mapper in place of the paper's semi-global alignment; the median read in
   place of a consensus; the formula; that conservative and normal join alike; the nucleotide search for the start gene; the form of the FASTA names.
 * **Not done**: the bridges that SPAdes' own paths give from read pairs (this program has no pairs); the branch-and-bound search of the graph; the removal
-  of contigs under half the median depth; polishing (Pilon, Racon and Medaka stay external); TBLASTN.
+  of contigs under half the median depth; polishing (Pilon and Medaka stay external; `helixloom polish`, after Racon, is `docs/POLISH.md`); TBLASTN.
 
 ## What was measured
 

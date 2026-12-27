@@ -42,7 +42,7 @@ impl Analysis {
 }
 
 /// What a tree estimation needs: the method and its settings.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EstimateOptions {
     pub analysis: Analysis,
     pub model: DistanceModel,
@@ -73,6 +73,7 @@ pub fn estimate(msa: &Msa, o: &EstimateOptions) -> Result<Estimate, String> {
                 r.accelerator
                     .map(|a| format!("Likelihood computed on {a}.")),
             );
+            details.push(format!("Tree search: {}.", r.search));
             r.tree
         })
     } else if o.analysis == Analysis::Bayesian {

@@ -22,12 +22,16 @@ fn options_are_read_and_a_preset_is_what_the_flags_after_it_change() {
         (17, true, 0.5)
     );
     assert_eq!(a.inputs, ["ref.fa", "reads.fq"]);
+    // against a reference, a read that goes elsewhere partway is mapped in parts
+    assert!(a.options.split);
     // the preset comes first whatever the place of -x: the flags change what it sets
     let b = parse(&args(&["-w", "7", "-x", "ava-ont", "reads.fq"])).unwrap();
     assert_eq!(
         (b.options.w, b.options.min_score, b.options.overlaps),
         (7, 100.0, true)
     );
+    // overlaps between reads are left whole
+    assert!(!b.options.split);
     let o = parse(&args(&[
         "-o", "out.paf", "-g", "5000", "-r", "100", "-n", "2", "-m", "20", "-N", "1", "-M", "0.3",
         "-f", "0.01", "t", "q",

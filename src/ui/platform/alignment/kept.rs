@@ -58,12 +58,13 @@ fn options_of(code: &str) -> Option<Options> {
     })
 }
 
-/// An engine as the kept text writes it: `builtin`, `mafft`, or `progressive:` and the settings (so that a record that is kept can
-/// be run again with them).
+/// An engine as the kept text writes it: `builtin`, `mafft`, `squint`, or `progressive:` and the settings (so that a record that is
+/// kept can be run again with them).
 fn engine_code(engine: Engine) -> String {
     match engine {
         Engine::BuiltIn => "builtin".to_string(),
         Engine::Mafft => "mafft".to_string(),
+        Engine::Squint => "squint".to_string(),
         Engine::Progressive(o) => format!("progressive:{}", options_code(&o)),
     }
 }
@@ -72,6 +73,7 @@ fn engine_of(code: &str) -> Option<Engine> {
     match code {
         "builtin" => Some(Engine::BuiltIn),
         "mafft" => Some(Engine::Mafft),
+        "squint" => Some(Engine::Squint),
         other => other
             .strip_prefix("progressive:")
             .and_then(options_of)

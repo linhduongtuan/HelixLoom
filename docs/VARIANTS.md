@@ -11,7 +11,7 @@ helixloom map -a [options] TARGET READS          SAM in place of PAF
 ```
 
 `REFERENCE` is FASTA. `READS` is FASTA or FASTQ (packed with gzip or not; mapped here with the mapper of `helixloom map`, with its base-level alignment), or
-a SAM file (text, not BAM). A sequence is named by the first word of its header.
+a SAM or BAM file. A sequence is named by the first word of its header.
 
 ## What it does, and what it was written from
 
@@ -109,6 +109,8 @@ of difference) goes to the standard error.
   and an insertion is skipped after a position that is deleted.
 * **Mapping.** The mapper does not extend the ends of an alignment, so the first and last bases of each read (45 on average here) are soft clips
   and do not count; the depth near the ends of a sequence is lower for it. A repeat is mapped by its best chain only (a secondary is not counted).
-* **No BAM, CRAM, VCF compression or index; no region option; no genotype quality or likelihoods (PL) in the VCF; no filters beyond the lowest
+* **Replaced or turned stretches.** Reads mapped by `variants` itself are kept whole across such a place, so that it shows as many
+  differences. A SAM from `helixloom map -a` (or minimap2) has the parts of a read as separate records: given such a file, `variants` may
+  call nothing there and fill the consensus with N or with the reference. Give `variants` the reads, or look with `helixloom severus`.
+* **No CRAM, BAM output, VCF compression or index; no region option; no genotype quality or likelihoods (PL) in the VCF; no filters beyond the lowest
   quality, depth and mapping quality.**
-* **No pipeline step yet**, and no read-QC report beyond `seq::fastq`'s: those are the next stages of the plan.

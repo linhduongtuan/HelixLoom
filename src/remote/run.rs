@@ -187,6 +187,7 @@ pub fn execute(request: Request, env: &Env) -> Result<Response, String> {
             mafft,
             progressive,
         } => align(&seqs, mafft, progressive.as_ref()).map(Response::Align),
+        Request::AlignSquint { seqs } => crate::seq::squint::align(&seqs).map(Response::Align),
         Request::Tree {
             alignment,
             analysis,

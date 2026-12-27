@@ -12,6 +12,8 @@ gpu = ["dep:candle-core"]
 # The same on an NVIDIA GPU (needs the CUDA toolkit to build; not tried here). Build the workstation server with it:
 # `cargo build --release --features cuda` (see DEPLOY.md).
 cuda = ["gpu", "candle-core/cuda"]
+# The `.hdb` (SQLite) archive of the vendored SQUINT aligner: links the system's libsqlite3, so it is not on by default.
+squint-hdb = ["squint/hdb"]
 
 [dependencies]
 eframe = "0.36"
@@ -21,6 +23,8 @@ flate2 = "1"
 rfd = "0.17"
 # std::time that also works in a browser, where std's Instant and SystemTime panic (on other targets it is std's own)
 web-time = "1"
+# SQUINT, the multiscale aligner and search of veg/squint (MIT), its source vendored (vendor/squint/VENDORED.md)
+squint = { path = "vendor/squint" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 candle-core = { version = "0.9", optional = true, features = ["metal"] }
@@ -37,7 +41,7 @@ js-sys = "0.3"
 log = "0.4"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "Blob", "BlobPropertyBag", "Document", "DomException", "Element", "Event", "EventTarget", "Headers", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "Location", "Node", "Request", "RequestInit", "RequestMode", "Response", "Storage", "Url", "Window"] }
+web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "Blob", "BlobPropertyBag", "Document", "DomException", "Element", "Event", "EventTarget", "Headers", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "Location", "MessageEvent", "Node", "Request", "RequestInit", "RequestMode", "Response", "Storage", "Url", "Window", "Worker"] }
 
 [profile.dev]
 opt-level = 1

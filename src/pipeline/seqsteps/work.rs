@@ -7,7 +7,10 @@ use crate::seq::fastq::{parse_fastq, to_fastq, FastqRead};
 use crate::seq::filtlong::{self, kmers::KmerSet, records::Input};
 use crate::seq::gapclose;
 use crate::seq::minimap::{Named, Options as MapOptions};
+use crate::seq::msa::Msa;
 use crate::seq::qc;
+use crate::seq::severus;
+use crate::seq::trim;
 use crate::seq::variants::call::Params;
 use crate::seq::variants::mapped::map_to_sam;
 use crate::seq::variants::pileup::Filter;
@@ -19,6 +22,8 @@ use std::path::Path;
 pub fn run(step: &SeqStep, input: &Value, side: Option<&Path>) -> Result<(Value, String), String> {
     match (step, input) {
         (SeqStep::Qc { format }, Value::Reads(reads)) => qc_report(reads, format),
+        (SeqStep::TrimAlignment { .. }, Value::Alignment(rows)) => trim_step(step, rows),
+        (SeqStep::Severus { .. }, Value::Sam(sam)) => severus_step(step, sam, side),
         (SeqStep::Filtlong { .. }, Value::Reads(reads)) => filtlong_step(step, reads, side),
         (SeqStep::Map { .. }, Value::Reads(reads)) => map_step(reads, &need(side, step)?),
         (
@@ -49,6 +54,60 @@ pub fn run(step: &SeqStep, input: &Value, side: Option<&Path>) -> Result<(Value,
             input.kind().word()
         )),
     }
+}
+
+fn severus_step(
+    step: &SeqStep,
+    sam: &str,
+    control: Option<&Path>,
+) -> Result<(Value, String), String> {
+    let SeqStep::Severus {
+        calls,
+        min_support,
+        min_sv_size,
+        min_reference_flank,
+        vaf_thr,
+        ..
+    } = step
+    else {
+        return Err("not a severus step".into());
+    };
+    let o = severus::Options {
+        min_support: *min_support,
+        min_sv_size: *min_sv_size,
+        flank: *min_reference_flank,
+        vaf_thr: vaf_thr.parse().map_err(|e| format!("{vaf_thr}: {e}"))?,
+        ..severus::Options::default()
+    };
+    let control = control
+        .map(|p| {
+            p.to_str()
+                .ok_or_else(|| format!("{} is not a name that can be read", p.display()))
+        })
+        .transpose()?;
+    let (vcf, said) = severus::cli::from_sam(sam, control, calls == "somatic", &o)?;
+    Ok((Value::Vcf(vcf), said.join("; ")))
+}
+
+fn trim_step(step: &SeqStep, rows: &[Named]) -> Result<(Value, String), String> {
+    let (names, aligned) = rows.iter().cloned().unzip();
+    let msa = Msa {
+        names,
+        rows: aligned,
+    };
+    let done = trim::trim(&msa, &super::trim_rules(step)?)?;
+    let mut note = format!(
+        "{} of {} columns, {} of {} sequences kept",
+        done.columns.len(),
+        msa.columns(),
+        done.msa.rows.len(),
+        msa.rows.len()
+    );
+    if !done.removed.is_empty() {
+        note += &format!("; taken out: {}", done.removed.join(", "));
+    }
+    let kept = done.msa.names.into_iter().zip(done.msa.rows).collect();
+    Ok((Value::Alignment(kept), note))
 }
 
 fn need(side: Option<&Path>, step: &SeqStep) -> Result<std::path::PathBuf, String> {
@@ -123,7 +182,12 @@ fn mapping() -> MapOptions {
 
 fn map_step(reads: &[FastqRead], reference: &Path) -> Result<(Value, String), String> {
     let found: Vec<Read> = reads.iter().cloned().map(from_fastq).collect();
-    let s = map_to_sam(&targets(reference)?, &found, &mapping())?;
+    // this SAM is for steps that look for what changed: a read that goes elsewhere partway has a record for each part
+    let o = MapOptions {
+        split: true,
+        ..mapping()
+    };
+    let s = map_to_sam(&targets(reference)?, &found, &o)?;
     let mapped = s
         .records
         .iter()

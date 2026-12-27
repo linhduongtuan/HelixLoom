@@ -16,7 +16,7 @@ step species
 
 * The first line is the format and its version (a file of a later version is refused, with what to do).
 * `input:` is what each file of the folder holds: `sequences` (FASTA, not aligned), `alignment` (FASTA, rows of one length) or
-  `trees` (Newick), or `gfa` (a GFA assembly graph), or `reads` (FASTQ, names ending in `.fastq` or `.fq`). A file of any of these may be packed with gzip, with `.gz`
+  `trees` (Newick), or `gfa` (a GFA assembly graph), or `reads` (FASTQ, names ending in `.fastq` or `.fq`), or `sam` (alignments, for `severus`; BAM does not flow through a pipeline). A file of any of these may be packed with gzip, with `.gz`
   after its ending (`reads.fastq.gz`); when the plain file is there too, only the plain one is read. A workflow export does not take packed files.
   What a step can end with besides these is `sam`, `vcf` and `report` (below).
 * `step NAME key=value …` are the steps, in order. A line that starts with `#` is a comment (a `#` after something is not).
@@ -28,7 +28,8 @@ step species
 | `species` | trees | tree | none (the ASTRAL method: `helixloom astral --help`) |
 | `gfa-inspect` | gfa | graph-summary | none. Produces the same six metrics as `helixloom gfa inspect`. |
 | `trim`, `filter`, `assemble`, `hybrid`, `flye`, `longasm`, `concatemer`, `circularize`, `rotate`, `medaka` | reads, gfa or sequences | reads, gfa or sequences | the assembly routes: see `docs/ROUTES.md`. |
-| `qc`, `filtlong`, `map`, `variants`, `verify`, `verify-assembly`, `gapclose` | reads or sequences | report, reads, sam, vcf or sequences | reads, mapping and checking: below. |
+| `qc`, `filtlong`, `map`, `variants`, `verify`, `verify-assembly`, `gapclose`, `severus` | reads, sequences or sam | report, reads, sam, vcf or sequences | reads, mapping and checking: below. |
+| `trim-alignment` | alignment | alignment | `max-gaps=1`, `min-conservation=0`, `min-coverage=0`, `keep-at-least=0` (shares from 0 to 1; at least one of the first three): `helixloom trim` (`docs/TRIM.md`). `trim` is another step: it trims reads. |
 
 Each step must take what the one before gives; the file is refused otherwise, saying which step. **A tree made for each file is
 gathered into the list of trees that `species` takes**, so the steps before the first one that takes trees are done for each file
@@ -50,16 +51,19 @@ Each is the library of a command of the program, with the command's defaults.
 | `verify` | reads | report | `ref=PATH` (required: the expected sequence), `circular=no`, `min-depth=5`, `min-coverage=100`, `max-differences=0`, `end-margin=30`, `format=text` (`tsv`, `json`), `on-fail=report` (`stop`) | `helixloom verify` (`docs/VERIFY.md`) |
 | `verify-assembly` | sequences | report | as `verify`, without `min-depth` | the same, for assembled sequences |
 | `gapclose` | sequences | sequences | `reads=PATH` (required), `tgstype=ont` (`pb`), `min-idy=auto`, `min-match=auto`, `max-candidate=10`, `min-nread=1`, `max-nread=-1`, `correct=no`, `g-check=no` | `helixloom gapclose` (`docs/GAPCLOSE.md`) |
+| `severus` | sam | vcf | `control=PATH` (empty; the SAM or BAM of the matched normal), `calls=all` (`somatic`, which needs a control), `min-support=3`, `min-sv-size=50`, `min-reference-flank=10000`, `vaf-thr=0.05` | `helixloom severus` (`docs/SEVERUS.md`), structural variants from long reads |
 
-* `ref=` and `reads=` name a file, or a **folder** that holds, for each input file, a file of the same name before the dot (as the assembly routes
+* `ref=`, `reads=` and `control=` name a file, or a **folder** that holds, for each input file, a file of the same name before the dot (as the assembly routes
   do). A path in a pipeline file has no space in it. The key of a kept answer holds a checksum of that file.
 * A **report** is written with the ending of its form (`.html`, `.txt`, `.tsv`, `.json`), a `map` answer as `.sam`, a `variants` answer as `.vcf`,
-  with `--out` or `--out-dir`. No step takes a report, a SAM or a VCF: such a step ends its pipeline.
+  with `--out` or `--out-dir`. Only `severus` takes a SAM, and no step takes a report or a VCF: such a step ends its pipeline. The columns of the
+  VCF of a `severus` step are `sample` and, when a control is given and `calls=all`, `control`. Merging the VCFs of several samples (`helixloom jasmine`) is not a step: only trees are
+  gathered by a pipeline.
 * **`verify` says PASS or FAIL in its note and in the report, and the step itself succeeds either way.** With `on-fail=stop` a FAIL fails the
   step, so the run exits with 1 and no report is written for that file.
 * A setting that cannot work (`max-length` below `min-length`, `min-nread=0`, and so on) is refused when the pipeline file is read, before
   anything runs. `filtlong` **fails** a file of which it keeps no read, instead of handing an empty one on.
-* A pipeline with a step that reads a file named in its settings (`ref=`, `reads=`, `genes=`, `long=`) **runs on this computer only**: a workstation
+* A pipeline with a step that reads a file named in its settings (`ref=`, `reads=`, `control=`, `genes=`, `long=`) **runs on this computer only**: a workstation
   refuses it, because it would look for that name on its own disk (and `--server` refuses it before anything is sent).
 
 ### The cache, and resuming

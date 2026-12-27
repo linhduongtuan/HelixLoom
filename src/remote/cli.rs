@@ -30,10 +30,18 @@ HelixLoom workstation server
   helixloom motif -i SEQUENCES     motifs that DNA sequences share, in MEME's text format, with no server (`motif --help`)
   helixloom gff ANNOTATION         read, filter and write GFF3/GTF, and cut transcripts, CDS and proteins out of a genome (`gff --help`)
   helixloom kat COMMAND INPUT...   k-mer analysis in the manner of KAT: hist, gcp, comp, sect (`kat --help`)
+  helixloom genomescope SPECTRUM   size, heterozygosity and repeats of a diploid genome from its k-mer spectrum or reads, after GenomeScope (`genomescope --help`)
+  helixloom merqury READS ASM OUT  QV, completeness and phasing of an assembly by the k-mers of reads, a port of merqury: trios too, and best-k (`merqury --help`)
   helixloom mlst --scheme DIR G.fa type a genome against a downloaded scheme (sequence type and allele calls; `mlst --help`)
   helixloom map TARGET READS       map reads to a reference in the manner of minimap2, PAF out (-a for SAM); -x ava-ont for overlaps (`map --help`)
+  helixloom miniasm OVERLAPS.paf   assemble long reads from their overlaps, a port of miniasm: unitig graph as GFA, -f READS for the bases (`miniasm --help`)
+  helixloom isonclust --ont|--isoseq --fastq R --outfolder DIR    cluster long transcriptome reads by gene, after isONclust (`isonclust --help`)
+  helixloom flagger (--cov F.cov[.gz] | --bam F | --sam F | --assembly FA --reads R) --output-dir DIR    judge an assembly by read coverage: windows and a 4-state HMM (Err, Dup, Hap, Col), after HMM-Flagger (`flagger --help`)
+  helixloom hifiadapt [-p PREFIX] [-o DIR] [-l 44] [-m 97] [-t N] [--adapters FASTA] INPUT...    remove PacBio HiFi reads that still hold adapter sequence, after HiFiAdapterFilt: BAM/FASTQ/FASTA in; blocklist, hit table, filtered FASTQ.gz and stats out (`hifiadapt --help`; also `hifiadapterfilt`)
+  helixloom polish [options] READS OVERLAPS TARGETS      put a draft right with the reads that overlap it, after Racon (also `helixloom racon`; OVERLAPS may be -, or use --map READS TARGETS, to make them with the program's own mapper; -f corrects reads; PAF, SAM or MHAP; docs/POLISH.md)
   helixloom variants REF READS     the differences between reads and a reference, and the consensus, for one copy of a sequence: VCF, FASTA (`variants --help`)
-  helixloom count -a ANN SAM...    the reads on each gene, from SAM files and a GTF, GFF3 or SAF annotation, after featureCounts (`count --help`)
+  helixloom wfa REFERENCE QUERIES  exact gap-affine alignment of whole sequences with whole sequences (WFA, BiWFA): PAF with the CIGAR (`wfa --help`)
+  helixloom count -a ANN SAM...    the reads on each gene, from SAM or BAM files and a GTF, GFF3 or SAF annotation, after featureCounts (`count --help`)
   helixloom correct READS...       correct long noisy reads with the reads that overlap them, after NECAT: FASTA out (`correct --help`)
   helixloom longasm READS...       assemble corrected long reads and join the contigs with the raw reads, after NECAT (`longasm --help`)
   helixloom subalign REF READS...  align short reads by seed-and-vote, after Subread: SAM out (`subalign --help`)
@@ -49,6 +57,8 @@ HelixLoom workstation server
   helixloom ancestral ALIGNMENT    the sequences of the inner nodes of a tree by maximum likelihood, after Yang, Kumar and Nei (`ancestral --help`)
   helixloom trim ALIGNMENT         take the gappy or little conserved columns and the short sequences out of an alignment, in the manner of trimAl (`trim --help`)
   helixloom compleasm --lineage D GENOME  how complete an assembly is by the genes of a BUSCO lineage, after compleasm (needs `hmmsearch`; `compleasm --help`)
+  helixloom severus ALN [--control N]  structural variants of long reads (SAM or BAM), somatic with a control, after Severus (`severus --help`)
+  helixloom jasmine VCF VCF...     the structural variants of several samples or callers as one VCF, after Jasmine (`jasmine --help`)
   helixloom gfa inspect FILE       check a GFA assembly graph and print its segment, link and component counts (`gfa --help`)
   helixloom gfa segments FILE      list each GFA segment with its length, recorded depth, k-mer count and link count
   helixloom update [--download]    look for a later release of HelixLoom on GitHub and, if asked, save its file, checked (`update --help`)
@@ -821,11 +831,22 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         "update" => crate::update::cli::run(rest),
         "kat" => crate::seq::kmer::cli::run(rest),
         "map" | "minimap" => crate::seq::minimap::cli::run(rest),
+        "miniasm" => crate::seq::miniasm::cli::run(rest),
+        "merqury" => crate::seq::merqury::cli::run(rest),
+        "isonclust" => crate::seq::isonclust::cli::run(rest),
+        "squint" => crate::seq::squint::cli::run(rest),
+        "polish" | "racon" => crate::seq::polish::cli::run(rest),
+        "flagger" => crate::seq::flagger::cli::run(rest),
+        "hifiadapt" | "hifiadapterfilt" => crate::seq::hifiadapt::cli::run(rest),
+        "wfa" => crate::seq::wfa::cli::run(rest),
         "mlst" => crate::seq::mlst::cli::run(rest),
         "mashtree" => crate::seq::mashtree::cli::run(rest),
         "ancestral" | "ancestors" => crate::seq::likelihood::ancestral::cli::run(rest),
         "trim" | "trimal" => crate::seq::trim::cli::run(rest),
         "compleasm" | "busco" => crate::seq::compleasm::cli::run(rest),
+        "jasmine" => crate::seq::jasmine::cli::run(rest),
+        "genomescope" => crate::seq::genomescope::cli::run(rest),
+        "severus" => crate::seq::severus::cli::run(rest),
         "variants" | "call" | "bcftools" => crate::seq::variants::cli::run(rest),
         "count" | "featurecounts" => crate::seq::count::cli::run(rest),
         "correct" | "necat" => crate::seq::correct::cli::run(rest),

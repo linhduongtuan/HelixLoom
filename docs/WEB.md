@@ -71,7 +71,8 @@ file, dropping a file, and the downloads. Please try those first.
 | Alignment, Phylogeny (NJ, UPGMA, ML, Bayesian), Trees, Structure viewer, Signals (traces), calculators, read tools | work, on the page's own thread |
 | File → Open, drag and drop, and the Open buttons of the pages (names and bytes go to the same routing as a path does) | works |
 | Saving: sequences (GenBank, FASTA), alignment FASTA, Newick, tree SVG, PDB, SCF, cleaned FASTQ, contigs | works, as a browser download |
-| Long jobs (likelihood, Bayesian, many PhyloCNN trees) | run inline on this computer: the page stalls while they run (a Bayesian tree of three short sequences, 400,000 generations, froze it for 0.6 s). Sent to the workstation they do not: the page stays responsive (its timer never slipped by more than 64 ms) |
+| Long jobs: the built-in multiple aligners, estimating a tree, *Run pipeline* | run in a **Web Worker** since 16 December 2026 (`src/ui/background.rs`), a thread of the browser's with a copy of the program of its own: the Alignment page, the Phylogeny page, **Tools ▸ Phylogenetic Tree** and the Pipelines page. The page can be used while one runs and *Cancel* ends it. There is a timer and no progress, and one worker is one core. Where a worker cannot be had (the browser refuses it, its files do not load, its stack is too small for the run), the run is done in the page as before, which stalls until it is done. Tried by hand in the built app in one Chromium browser on a Mac: a likelihood tree of 59 sequences of 700 bases took 108 s and the page was never blocked for more than 16 ms; a pipeline of 16 sequences gave the same tree in a worker and, with the worker's files made to be missing, in the page (which then froze for 8.3 s). Not tried: Safari, Firefox, a phone. Sent to the workstation these do not stall the page either |
+| Other long jobs (PhyloCNN, species trees, motif search, **Tools ▸ Align Sequences** on two long sequences) | run inline on this computer: **the page stalls while they run**. Not measured here |
 | Workstation (jobs on a GPU server): connect, status, job list, send alignments, trees, species trees, pipelines, PhyloCNN and structure predictions, fetch and open results, stop or remove a job | works, through `fetch` (see below) |
 | MAFFT, IQ-TREE, HMMER, primer3, fastp, curl, Snakemake, Nextflow | not available on this computer (the built-in methods are used); online structure prediction needs curl, so it is not available. **Sent to the workstation they run there**: a pipeline from the page used the workstation's MAFFT and IQ-TREE |
 | Save figure (SVG, PNG), the report of the results (HTML), Copy Diagnostics, How Each Analysis Was Checked | compiled for the browser and tested natively; **not yet clicked through in a browser** (a figure and a report are saved as a download; a large PNG is drawn on the page's own thread) |
@@ -374,8 +375,9 @@ workstation with real GPUs.
    preferences are kept, and the remembering can be turned off (above); the results are in the browser's database
    (IndexedDB), since 19 November 2026. Still to do: what the tool windows show, projects with names, and links to a result
    that others can read. The connection to the workstation is kept for the tab (above).
-2. **Web workers** for the jobs that run on this computer: `Job::spawn` and `par_map` are the two places to replace (a worker
-   pool with `wasm-bindgen-rayon` needs cross-origin isolation); a long local job then no longer stalls the page either.
+2. **Web workers** for the jobs that run on this computer: built for aligning, estimating a tree and *Run pipeline* (above;
+   a new kind of job is a variant of `Work` in `src/ui/background.rs`). Still to do: the other long jobs, and more than one
+   core for one job (`par_map`; a worker pool with `wasm-bindgen-rayon` needs cross-origin isolation).
 3. **Installable app**: built (*Installed, and without a network*, above). Still to do there: a word in the page when a
    newer build is waiting to take over. The results that are kept (1) are in the browser's database, so they are there
    without a network too; large ones need the larger storage of 1.

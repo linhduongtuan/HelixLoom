@@ -10,22 +10,42 @@
 //! | `verify` | reads | report | `helixloom verify` (`seq::verify`), against the expected sequence of `ref=` |
 //! | `verify-assembly` | sequences | report | the same for assembled sequences: each is taken for a consensus |
 //! | `gapclose` | sequences | sequences | `helixloom gapclose` (`seq::gapclose`), with the long reads of `reads=` |
+//! | `trim-alignment` | alignment | alignment | `helixloom trim` (`seq::trim`) |
+//! | `severus` | sam | vcf | `helixloom severus` (`seq::severus`), against the matched normal of `control=` when there is one |
 //!
-//! A step that needs more than what flows to it names a file or a folder in a setting (`ref=`, `reads=`): a folder holds, for each input
+//! A step that needs more than what flows to it names a file or a folder in a setting (`ref=`, `reads=`, `control=`): a folder holds, for each input
 //! file, a file of the same name before the dot (as `hybrid` takes its long reads). `filtlong` takes `ref=` only when it is to judge reads
 //! by an assembly. A report keeps the form that `format=` says (`html` for `qc`, `text` for the verification).
 
 mod work;
 
 use super::asm::find_side_file;
-use super::flow::{digest, Kind, Value};
+use super::flow::{digest_file, Kind, Value};
 use crate::seq::filtlong::{self, units::parse_size};
 use crate::seq::gapclose::{self, ReadType};
+use crate::seq::trim;
 use std::path::PathBuf;
 use std::str::FromStr;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SeqStep {
+    Severus {
+        /// The alignments of the matched normal (SAM or BAM); empty for none.
+        control: String,
+        /// `all` or `somatic`.
+        calls: String,
+        min_support: u32,
+        min_sv_size: u32,
+        min_reference_flank: u32,
+        vaf_thr: String,
+    },
+    TrimAlignment {
+        /// The rules of `helixloom trim`, each a share from 0 to 1.
+        max_gaps: String,
+        min_conservation: String,
+        min_coverage: String,
+        keep_at_least: String,
+    },
     Qc {
         /// `html`, `text`, `tsv` or `json`.
         format: String,
@@ -257,11 +277,34 @@ fn gapclose_options(step: &SeqStep) -> Result<gapclose::Options, String> {
 const FASTA: &[&str] = &["fasta", "fa", "fna"];
 const READS: &[&str] = &["fastq", "fq", "fasta", "fa"];
 const REPORT_FORMATS: &[&str] = &["text", "tsv", "json"];
+const ALIGNMENTS: &[&str] = &["sam", "bam"];
+
+/// The rules of a `trim-alignment` step.
+fn trim_rules(step: &SeqStep) -> Result<trim::Rules, String> {
+    let SeqStep::TrimAlignment {
+        max_gaps,
+        min_conservation,
+        min_coverage,
+        keep_at_least,
+    } = step
+    else {
+        return Err("not a trim-alignment step".into());
+    };
+    let share = |v: &str| v.parse::<f64>().map_err(|e| format!("{v}: {e}"));
+    Ok(trim::Rules {
+        max_gaps: share(max_gaps)?,
+        min_conservation: share(min_conservation)?,
+        min_coverage: share(min_coverage)?,
+        keep_at_least: share(keep_at_least)?,
+    })
+}
 
 impl SeqStep {
     pub fn name(&self) -> &'static str {
         match self {
             SeqStep::Qc { .. } => "qc",
+            SeqStep::Severus { .. } => "severus",
+            SeqStep::TrimAlignment { .. } => "trim-alignment",
             SeqStep::Filtlong { .. } => "filtlong",
             SeqStep::Map { .. } => "map",
             SeqStep::Variants { .. } => "variants",
@@ -274,6 +317,8 @@ impl SeqStep {
     pub fn takes(&self) -> Kind {
         match self {
             SeqStep::VerifyAssembly { .. } | SeqStep::Gapclose { .. } => Kind::Sequences,
+            SeqStep::TrimAlignment { .. } => Kind::Alignment,
+            SeqStep::Severus { .. } => Kind::Sam,
             _ => Kind::Reads,
         }
     }
@@ -285,8 +330,9 @@ impl SeqStep {
             }
             SeqStep::Filtlong { .. } => Kind::Reads,
             SeqStep::Map { .. } => Kind::Sam,
-            SeqStep::Variants { .. } => Kind::Vcf,
+            SeqStep::Variants { .. } | SeqStep::Severus { .. } => Kind::Vcf,
             SeqStep::Gapclose { .. } => Kind::Sequences,
+            SeqStep::TrimAlignment { .. } => Kind::Alignment,
         }
     }
 
@@ -295,6 +341,32 @@ impl SeqStep {
         let s = |v: &str| v.to_string();
         match self {
             SeqStep::Qc { format } => vec![("format", s(format))],
+            SeqStep::Severus {
+                control,
+                calls,
+                min_support,
+                min_sv_size,
+                min_reference_flank,
+                vaf_thr,
+            } => vec![
+                ("control", s(control)),
+                ("calls", s(calls)),
+                ("min-support", min_support.to_string()),
+                ("min-sv-size", min_sv_size.to_string()),
+                ("min-reference-flank", min_reference_flank.to_string()),
+                ("vaf-thr", s(vaf_thr)),
+            ],
+            SeqStep::TrimAlignment {
+                max_gaps,
+                min_conservation,
+                min_coverage,
+                keep_at_least,
+            } => vec![
+                ("max-gaps", s(max_gaps)),
+                ("min-conservation", s(min_conservation)),
+                ("min-coverage", s(min_coverage)),
+                ("keep-at-least", s(keep_at_least)),
+            ],
             SeqStep::Filtlong {
                 min_length,
                 max_length,
@@ -401,6 +473,20 @@ impl SeqStep {
             "qc" => SeqStep::Qc {
                 format: "html".into(),
             },
+            "severus" => SeqStep::Severus {
+                control: String::new(),
+                calls: "all".into(),
+                min_support: 3,
+                min_sv_size: 50,
+                min_reference_flank: 10_000,
+                vaf_thr: "0.05".into(),
+            },
+            "trim-alignment" => SeqStep::TrimAlignment {
+                max_gaps: "1".into(),
+                min_conservation: "0".into(),
+                min_coverage: "0".into(),
+                keep_at_least: "0".into(),
+            },
             "filtlong" => SeqStep::Filtlong {
                 min_length: none(),
                 max_length: none(),
@@ -468,6 +554,12 @@ impl SeqStep {
             {
                 return Err(format!("{name} needs ref=FILE or ref=FOLDER: the sequence to use as the reference"))
             }
+            SeqStep::TrimAlignment { .. } if trim_rules(&step)? == trim::Rules { keep_at_least: trim_rules(&step)?.keep_at_least, ..trim::Rules::NONE } => {
+                return Err("trim-alignment needs a rule to trim by: max-gaps, min-conservation or min-coverage".into())
+            }
+            SeqStep::Severus { control, calls, .. } if control.is_empty() && calls == "somatic" => {
+                return Err("severus: calls=somatic needs control=FILE or control=FOLDER: the matched normal".into())
+            }
             SeqStep::Gapclose { reads, .. } if reads.is_empty() => {
                 return Err("gapclose needs reads=FILE or reads=FOLDER: the long reads that close the gaps".into())
             }
@@ -501,7 +593,50 @@ impl SeqStep {
             )
         };
         let weight = || real(name, key, v, |n| n >= 0.0, "a number that is not negative");
+        let share = || {
+            real(
+                name,
+                key,
+                v,
+                |n| (0.0..=1.0).contains(&n),
+                "a share from 0 to 1",
+            )
+        };
         match (self, key) {
+            (SeqStep::Severus { control, .. }, "control") => *control = v.to_string(),
+            (SeqStep::Severus { calls, .. }, "calls") => {
+                *calls = one_of(name, key, v, &["all", "somatic"])?
+            }
+            (SeqStep::Severus { min_support, .. }, "min-support") => {
+                *min_support = number(name, key, v)?;
+                if *min_support == 0 {
+                    return Err("severus: min-support must be at least 1".into());
+                }
+            }
+            (SeqStep::Severus { min_sv_size, .. }, "min-sv-size") => {
+                *min_sv_size = number(name, key, v)?
+            }
+            (
+                SeqStep::Severus {
+                    min_reference_flank,
+                    ..
+                },
+                "min-reference-flank",
+            ) => *min_reference_flank = number(name, key, v)?,
+            (SeqStep::Severus { vaf_thr, .. }, "vaf-thr") => *vaf_thr = share()?,
+            (SeqStep::TrimAlignment { max_gaps, .. }, "max-gaps") => *max_gaps = share()?,
+            (
+                SeqStep::TrimAlignment {
+                    min_conservation, ..
+                },
+                "min-conservation",
+            ) => *min_conservation = share()?,
+            (SeqStep::TrimAlignment { min_coverage, .. }, "min-coverage") => {
+                *min_coverage = share()?
+            }
+            (SeqStep::TrimAlignment { keep_at_least, .. }, "keep-at-least") => {
+                *keep_at_least = share()?
+            }
             (SeqStep::Qc { format }, "format") => {
                 *format = one_of(name, key, v, &["html", "text", "tsv", "json"])?
             }
@@ -651,6 +786,7 @@ impl SeqStep {
             | SeqStep::Verify { reference, .. }
             | SeqStep::VerifyAssembly { reference, .. } => Some((reference, FASTA)),
             SeqStep::Gapclose { reads, .. } => Some((reads, READS)),
+            SeqStep::Severus { control, .. } if !control.is_empty() => Some((control, ALIGNMENTS)),
             _ => None,
         }
     }
@@ -659,6 +795,7 @@ impl SeqStep {
     pub fn side_key(&self) -> Option<&'static str> {
         self.side().map(|_| match self {
             SeqStep::Gapclose { .. } => "reads",
+            SeqStep::Severus { .. } => "control",
             _ => "ref",
         })
     }
@@ -675,7 +812,7 @@ impl SeqStep {
     /// read from the cache.
     pub fn context(&self, name: &str) -> String {
         match self.side_file(name) {
-            Ok(Some(p)) => std::fs::read(&p).map_or("unreadable".to_string(), |b| digest(&b)),
+            Ok(Some(p)) => digest_file(&p).unwrap_or_else(|_| "unreadable".to_string()),
             Ok(None) => String::new(),
             Err(_) => "missing".to_string(),
         }

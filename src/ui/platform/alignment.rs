@@ -6,8 +6,7 @@ use super::route::Source;
 use super::workstation::{run_button, ComputeView, Place};
 use super::Workspace;
 use crate::pipeline::steps::{
-    align, align_by_translation, align_progressive, carry_back, fasta_text, read_fasta, Aligned,
-    Named,
+    align, align_by_translation, carry_back, fasta_text, read_fasta, Aligned, Named,
 };
 use crate::pipeline::tools::{self, Installed};
 use crate::provenance::{self, Asked, Provenance};
@@ -20,6 +19,7 @@ use crate::seq::conservation::{self, Block, Method, Settings};
 use crate::seq::dna::GENETIC_CODES;
 use crate::seq::io;
 use crate::ui::app::{Action, App};
+use crate::ui::background::{self, Aligner};
 use crate::ui::design::{self, Look, Tone};
 use crate::ui::dialog::{self, Wanted};
 use crate::ui::job::{Job, Poll};
@@ -39,13 +39,15 @@ pub struct Input {
     pub keep: bool,
 }
 
-/// What aligns: the built-in centre-star method, MAFFT, or the built-in progressive method (`seq::clustal`) with its settings.
+/// What aligns: the built-in centre-star method, MAFFT, the built-in progressive method (`seq::clustal`) with its settings, or
+/// SQUINT (`seq::squint`).
 #[derive(Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum Engine {
     #[default]
     BuiltIn,
     Mafft,
     Progressive(clustal::Options),
+    Squint,
 }
 
 /// The rows of an alignment, the score of each column as the bars show it, and which score that is.
@@ -164,6 +166,8 @@ pub struct AlignmentPage {
     asked: Option<(Asked, Engine)>,
     pub made: Option<(Provenance, Engine)>,
     job: Option<Job<Result<Aligned, String>>>,
+    /// The hold on a run that can be stopped: in a web page it aligns in a worker (`ui/background.rs`). It goes with `job`.
+    running: Option<background::Running>,
     /// Start aligning at the next frame (an example was loaded).
     pub run_when_shown: bool,
     /// The column that is selected (counted from 0): here and, once a structure is lined up with the alignment, there.
@@ -197,6 +201,7 @@ impl Default for AlignmentPage {
             asked: None,
             made: None,
             job: None,
+            running: None,
             run_when_shown: false,
             selected: None,
             reveal: false,
@@ -306,6 +311,7 @@ impl AlignmentPage {
             Engine::BuiltIn => "built in",
             Engine::Mafft => "MAFFT",
             Engine::Progressive(_) => "progressive (ClustalW-style)",
+            Engine::Squint => "SQUINT",
         };
         let mut settings = vec![("engine".to_string(), engine.to_string())];
         if let Engine::Progressive(o) = self.engine_now() {
@@ -384,6 +390,8 @@ impl AlignmentPage {
     /// Show an alignment that was made elsewhere (a pipeline, the workstation): its rows without the gaps become the
     /// list of sequences, as if they had been aligned here.
     pub fn show_aligned(&mut self, aligned: Aligned, message: &str) {
+        // a worker that is still aligning would put its answer over this one
+        self.stop_running();
         // it was not made from the sequences of this page, so there is no record of what made it
         self.made = None;
         self.clear_inputs();
@@ -397,6 +405,15 @@ impl AlignmentPage {
 
     pub fn is_running(&self) -> bool {
         self.job.is_some()
+    }
+
+    /// End the run that can be stopped, if one is going, and say whether one was.
+    fn stop_running(&mut self) -> bool {
+        let was = self.running.take().is_some();
+        if was {
+            (self.job, self.asked) = (None, None);
+        }
+        was
     }
 
     /// Choose the score, as a click on its button does (for the tests of what depends on it).
@@ -441,6 +458,7 @@ struct Clicks {
     clear: bool,
     example: bool,
     align: bool,
+    cancel: bool,
     save: bool,
     save_clustal: bool,
     copy: bool,
@@ -608,6 +626,15 @@ impl App {
             self.start_alignment(ctx);
         }
         let page = &mut self.platform.alignment;
+        // not when the answer came in the frame of the click
+        if c.cancel && page.stop_running() {
+            page.message = "The alignment was cancelled.".into();
+            // a tree that waited for this run would be made from the alignment before it
+            if !page.run_when_shown {
+                self.platform.phylogeny.run_when_ready = false;
+            }
+        }
+        let page = &mut self.platform.alignment;
         if let (true, Some((made, _))) = (c.made.copy, &page.made) {
             ctx.copy_text(made.to_text());
             page.message = "Copied the record of how the alignment was made.".into();
@@ -691,6 +718,7 @@ impl App {
             _ => None,
         };
         let codons = page.codons;
+        let multiscale = page.engine == Engine::Squint;
         let (inputs, parameters) = page.as_it_is();
         let ran_on = if matches!(place, Place::There(_)) {
             "the workstation"
@@ -707,28 +735,54 @@ impl App {
             page.engine,
         ));
         let Place::There(remote) = place else {
-            page.message = "Aligning…".into();
-            page.job = Some(Job::spawn(ctx, move || {
-                let plain = |seqs: &[Named]| match progressive {
-                    Some(options) => align_progressive(seqs, &options),
-                    None => {
+            page.message = if multiscale {
+                "Aligning with SQUINT…"
+            } else {
+                "Aligning…"
+            }
+            .into();
+            if let Some(mafft) = mafft {
+                page.job = Some(Job::spawn(ctx, move || {
+                    let plain = |seqs: &[Named]| {
                         let dir = tools::WorkFolder::new("align")?;
-                        align(seqs, mafft.as_ref(), &dir)
+                        align(seqs, Some(&mafft), &dir)
+                    };
+                    match codons {
+                        None => plain(&seqs),
+                        Some(c) => align_by_translation(&seqs, &c, plain),
                     }
-                };
-                match codons {
-                    None => plain(&seqs),
-                    // the centre-star method has no scores for amino acids: the proteins go to the progressive method then
-                    Some(c) => align_by_translation(&seqs, &c, |proteins| {
-                        match (progressive, mafft.is_some()) {
-                            (None, false) => {
-                                align_progressive(proteins, &clustal::Options::default())
-                            }
-                            _ => plain(proteins),
-                        }
-                    }),
+                }));
+                return;
+            }
+            // by one of the program's own methods: in a web page that is done in a worker, so that the page goes on. The
+            // translating and the putting back are done here, as for a workstation.
+            let started = web_time::Instant::now();
+            let (seqs, translated) = match codons {
+                None => (seqs, None),
+                Some(c) => match codonalign::translate_all(&seqs, &c) {
+                    Ok(t) => (t.proteins.clone(), Some((t, c))),
+                    Err(why) => {
+                        (page.message, page.asked) = (why, None);
+                        return;
+                    }
+                },
+            };
+            let aligner = match progressive {
+                Some(options) => Aligner::Progressive(options),
+                None if multiscale => Aligner::Squint,
+                // the centre-star method has no scores for amino acids: the proteins go to the progressive method then
+                None if translated.is_some() => Aligner::Progressive(clustal::Options::default()),
+                None => Aligner::CentreStar,
+            };
+            let work = background::Work::Align(seqs, aligner);
+            let (job, running) = background::spawn(ctx, work, move |answer| {
+                let aligned = answer?.into_aligned()?;
+                match translated {
+                    Some((t, c)) => carry_back(&t, aligned, &c, started),
+                    None => Ok(aligned),
                 }
-            }));
+            });
+            (page.job, page.running) = (Some(job), running);
             return;
         };
         // on the workstation the proteins are what is sent: the translating and the putting back are done here
@@ -743,7 +797,7 @@ impl App {
                 }
             },
         };
-        let progressive = match (&translated, progressive, mafft.is_some()) {
+        let progressive = match (&translated, progressive, mafft.is_some() || multiscale) {
             (Some(_), None, false) => Some(clustal::Options::default()),
             _ => progressive,
         };
@@ -752,6 +806,7 @@ impl App {
             "Alignment of {} sequences ({}{})",
             seqs.len(),
             match (mafft.is_some(), progressive.is_some()) {
+                _ if multiscale => "SQUINT",
                 (true, _) => "MAFFT",
                 (false, true) => "progressive",
                 (false, false) => "built-in",
@@ -762,10 +817,14 @@ impl App {
                 ""
             }
         );
-        let request = Request::Align {
-            seqs,
-            mafft: mafft.is_some(),
-            progressive,
+        let request = if multiscale {
+            Request::AlignSquint { seqs }
+        } else {
+            Request::Align {
+                seqs,
+                mafft: mafft.is_some(),
+                progressive,
+            }
         };
         page.job = Some(Job::spawn_async(ctx, async move {
             let aligned = remote
@@ -794,6 +853,10 @@ impl App {
         let Some(polled) = page.job.as_ref().map(Job::poll) else {
             return;
         };
+        // the run is over, however it went: its worker goes with it
+        if !matches!(polled, Poll::Running) {
+            page.running = None;
+        }
         match polled {
             Poll::Running => ctx.request_repaint_after(WORKING_REDRAW),
             Poll::Done(Ok(aligned)) => {
@@ -810,6 +873,10 @@ impl App {
                     if matches!(engine, Engine::Progressive(_)) && !aligned.engine.starts_with(clustal::NAME) {
                         engine = Engine::BuiltIn;
                         page.message += " The progressive method was asked for, but another was used: the workstation may be of an earlier version.";
+                    }
+                    if engine == Engine::Squint && !aligned.engine.starts_with(crate::seq::squint::NAME) {
+                        engine = Engine::BuiltIn;
+                        page.message += " SQUINT was asked for, but another method was used: the workstation may be of an earlier version.";
                     }
                     (
                         asked.made(vec![aligned.engine.clone()], aligned.seconds),
@@ -900,9 +967,14 @@ fn inputs_panel(
             .on_hover_text("Handles DNA and proteins, and distant sequences");
     });
     progressive_choice(ui, look, page);
+    ui.radio_value(&mut page.engine, Engine::Squint, "SQUINT (multiscale)")
+        .on_hover_text("Aligns what it finds evidence for and leaves the rest apart: sequences with nothing in common get columns of their own. DNA or protein. Slow on long or many sequences");
     translation_choice(ui, look, page);
     let state = (kept >= 2, page.is_running());
     c.align = run_button(ui, look, view, "Align", state);
+    if let Some(running) = &page.running {
+        c.cancel = running.cancel_row(ui, look);
+    }
     // right under the button, where a failure (the workstation cannot be reached, say) is seen
     if !page.message.is_empty() {
         ui.label(RichText::new(&page.message).size(12.0).color(look.dim));
@@ -958,7 +1030,7 @@ fn translation_choice(ui: &mut Ui, look: &Look, page: &mut AlignmentPage) {
             });
     });
     ui.label(
-        RichText::new("The proteins are aligned by MAFFT when it is chosen, else by the progressive method (the centre-star method has no scores for amino acids).")
+        RichText::new("The proteins are aligned by MAFFT or SQUINT when one of them is chosen, else by the progressive method (the centre-star method has no scores for amino acids).")
             .size(11.5)
             .color(look.dim),
     );

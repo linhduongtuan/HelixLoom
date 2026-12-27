@@ -6,7 +6,7 @@ and press **Align**:
 
 1. Every sequence is read in the reading frame: the bases before the first codon (0, 1 or 2) are a *head*, the whole codons are translated, and
    the 0 to 2 bases left at the end are a *tail*. Gaps and spaces in what you gave are not part of a sequence; `U` is read as `T`.
-2. The proteins are aligned: by MAFFT when it is chosen (and found where the job runs), else by the built-in progressive method (with its
+2. The proteins are aligned: by MAFFT when it is chosen (and found where the job runs) or by SQUINT when that is chosen, else by the built-in progressive method (with its
    settings on the page, with BLOSUM62 scores). The built-in centre-star method has no scores for amino acids, so choosing it means the
    progressive method with its usual settings for the proteins. On a workstation, the proteins are what is sent.
 3. The alignment is carried back: every residue becomes its codon, every gap becomes three gaps; the heads come first, and the tails, padded

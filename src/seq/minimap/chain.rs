@@ -101,5 +101,34 @@ pub fn chain(anchors: &[Anchor], p: &Params) -> Vec<Chain> {
     chains
 }
 
+/// The parts of `c` between the links for which `apart` is true, each with the score of its own links; a part with fewer anchors or a
+/// lower score than the limits is left out, as a chain would be. When no part is left, `c` stays whole: a read must not go unmapped for
+/// having been looked at.
+pub fn cut(c: Chain, p: &Params, apart: impl Fn(Anchor, Anchor) -> bool) -> Vec<Chain> {
+    let parts: Vec<&[Anchor]> = c.anchors.chunk_by(|&a, &b| !apart(a, b)).collect();
+    if parts.len() == 1 {
+        return vec![c];
+    }
+    let score = |anchors: &[Anchor]| {
+        anchors.windows(2).fold(p.k as f64, |sum, w| {
+            let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+            sum + dx.min(dy).min(p.k) as f64 - gap_cost(dx.abs_diff(dy), p.k)
+        })
+    };
+    let kept: Vec<Chain> = parts
+        .into_iter()
+        .map(|anchors| Chain {
+            score: score(anchors),
+            anchors: anchors.to_vec(),
+        })
+        .filter(|c| c.anchors.len() >= p.min_anchors && c.score >= p.min_score)
+        .collect();
+    if kept.is_empty() {
+        vec![c]
+    } else {
+        kept
+    }
+}
+
 #[cfg(test)]
 mod tests;

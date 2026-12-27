@@ -3,6 +3,7 @@ pub mod answers;
 pub mod app;
 pub mod appearance;
 pub mod autosave;
+mod background;
 pub mod brand;
 pub mod checks;
 pub mod clipboard;

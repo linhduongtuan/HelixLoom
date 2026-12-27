@@ -147,7 +147,7 @@ cat >"$SITE/index.html" <<PAGE
     <link rel="stylesheet" href="./$CSS" />
   </head>
   <body>
-    <canvas id="helixloom_canvas"></canvas>
+    <canvas id="helixloom_canvas" data-script="./$JS" data-program="./$WASM"></canvas>
     <div id="loading">Loading HelixLoom…</div>
     <script type="module">
       import init from "./$JS";

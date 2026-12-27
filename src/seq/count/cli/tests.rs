@@ -208,6 +208,23 @@ fn reads_simulated_from_genes_and_mapped_are_counted_on_the_genes_they_came_from
         summary.contains("Unassigned_NoFeatures\t1\t1\n"),
         "{summary}"
     );
+    // the same alignments as BAM give the same counts
+    let packed = crate::seq::variants::bam::testing::bam(&sam.targets, &sam.records);
+    std::fs::write(d.join("m.bam"), packed).unwrap();
+    assert_eq!(
+        run(&args(&[
+            "-a",
+            &p("g.gtf"),
+            "-o",
+            &p("bam.tsv"),
+            &p("m.bam")
+        ])),
+        0
+    );
+    let binary = std::fs::read_to_string(p("bam.tsv")).unwrap();
+    for (row, from_sam) in binary.lines().skip(2).zip(&rows) {
+        assert_eq!(row.split('\t').nth(6).unwrap(), from_sam[6]);
+    }
     // without -o the table goes to the standard output
     assert_eq!(run(&args(&["-a", &p("g.gtf"), &p("m.sam")])), 0);
     std::fs::remove_dir_all(&d).ok();
@@ -289,4 +306,15 @@ fn whether_a_read_lies_on_a_sequence_of_the_annotation_is_noticed() {
     assert!(seen("yes.sam"));
     assert!(!seen("no.sam"));
     std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn a_bam_of_no_bytes_is_not_a_file_of_no_reads() {
+    let d = folder("empty-bam");
+    let p = |n: &str| d.join(n).to_str().unwrap().to_string();
+    std::fs::write(p("g.gtf"), "ref\tt\texon\t1\t9\t.\t+\t.\tgene_id \"g\";\n").unwrap();
+    std::fs::write(p("x.bam"), "").unwrap();
+    let code = run(&args(&["-a", &p("g.gtf"), "-o", &p("o.tsv"), &p("x.bam")]));
+    std::fs::remove_dir_all(&d).ok();
+    assert_eq!(code, 1);
 }

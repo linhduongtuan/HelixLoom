@@ -1,4 +1,5 @@
 use super::*;
+use crate::pipeline;
 use crate::ui::app::Startup;
 use crate::ui::testing::Screen;
 
@@ -263,4 +264,120 @@ fn starting_a_run_takes_the_run_that_was_shown_out_of_what_the_session_keeps() {
     let kept = app.platform.pipelines.kept_text().expect("a run to keep");
     let begins = |word: &str| kept.lines().any(|line| line.starts_with(word));
     assert!(begins("file\t") && !begins("route\t"), "{kept}");
+}
+
+/// The page with a run going that can be stopped. The answer is the test's to send.
+fn one_that_can_be_stopped() -> (
+    App,
+    std::sync::mpsc::Sender<Result<Outcome, String>>,
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+) {
+    let mut app = App::new(Startup::default());
+    app.platform.no_programs_here();
+    app.workspace = Workspace::Pipelines;
+    let (running, ended) = background::a_run_to_stop();
+    let (send, answer) = std::sync::mpsc::channel();
+    let page = &mut app.platform.pipelines;
+    page.job = Some(Job::spawn(&egui::Context::default(), move || {
+        answer.recv().expect("an answer")
+    }));
+    page.running = Some(running);
+    (app, send, ended)
+}
+
+fn was(ended: &std::sync::atomic::AtomicBool) -> bool {
+    ended.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[test]
+fn a_run_that_can_be_stopped_has_a_cancel_button_that_ends_its_worker() {
+    let (mut app, _send, ended) = one_that_can_be_stopped();
+    let mut screen = Screen::new();
+    screen.settle(&mut app);
+    assert!(!was(&ended));
+    screen.click(&mut app, "Cancel");
+    assert!(was(&ended), "the worker was ended");
+    let page = &app.platform.pipelines;
+    assert!(!page.is_running());
+    assert_eq!(page.message, "The run was cancelled.");
+    screen.settle(&mut app);
+    assert!(screen.find("Cancel").is_none(), "{}", screen.text());
+}
+
+#[test]
+fn a_run_that_cannot_be_stopped_has_no_cancel_button() {
+    let (mut app, _send, _ended) = one_that_can_be_stopped();
+    app.platform.pipelines.running = None;
+    let mut screen = Screen::new();
+    screen.settle(&mut app);
+    assert!(app.platform.pipelines.is_running());
+    assert!(screen.find("Cancel").is_none(), "{}", screen.text());
+}
+
+#[test]
+fn a_worker_goes_with_its_pipeline_run_however_the_run_ends() {
+    let failed = "The run stopped before it was done.".to_string();
+    // an answer, a failure, and no answer at all (the sender is dropped and the job dies)
+    for answer in [Some(Ok(Outcome::default())), Some(Err(failed)), None] {
+        let (mut app, send, ended) = one_that_can_be_stopped();
+        let ctx = egui::Context::default();
+        app.pipelines_tick(&ctx);
+        assert!(!was(&ended), "not while it runs");
+        match answer {
+            Some(answer) => {
+                let _ = send.send(answer);
+            }
+            None => drop(send),
+        }
+        for _ in 0..3000 {
+            if !app.platform.pipelines.is_running() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            app.pipelines_tick(&ctx);
+        }
+        assert!(!app.platform.pipelines.is_running());
+        assert!(was(&ended));
+        assert!(app.platform.pipelines.running.is_none());
+    }
+}
+
+#[test]
+fn a_run_fetched_while_a_worker_runs_is_not_written_over_by_its_answer() {
+    let (mut app, send, ended) = one_that_can_be_stopped();
+    let fetched = Outcome {
+        log: vec!["from the workstation".into()],
+        ..Outcome::default()
+    };
+    let page = &mut app.platform.pipelines;
+    page.show_fetched(fetched, "Fetched.".into());
+    assert!(was(&ended), "the worker was ended");
+    assert!(!page.is_running());
+    let _ = send.send(Ok(Outcome::default()));
+    let ctx = egui::Context::default();
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(5));
+        app.pipelines_tick(&ctx);
+    }
+    let page = &app.platform.pipelines;
+    assert_eq!(page.message, "Fetched.");
+    assert_eq!(
+        page.outcome.as_ref().map(|o| o.log.clone()),
+        Some(vec!["from the workstation".to_string()])
+    );
+}
+
+#[test]
+fn the_example_is_not_loaded_over_a_run_that_is_going() {
+    let (mut app, _send, ended) = one_that_can_be_stopped();
+    app.platform.pipelines.source = Source::Open;
+    app.load_example(Workspace::Pipelines);
+    let page = &app.platform.pipelines;
+    assert!(!page.run_requested);
+    assert!(page.source == Source::Open);
+    assert_eq!(
+        page.message,
+        "Try the example again when this run has finished."
+    );
+    assert!(!was(&ended));
 }

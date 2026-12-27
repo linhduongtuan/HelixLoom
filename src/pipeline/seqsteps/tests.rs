@@ -99,7 +99,16 @@ fn every_step_is_written_with_all_its_settings_and_read_back_the_same() {
              window-size=100 length-weight=2 mean-q-weight=0 window-q-weight=0.5 ref=a.fa trim=yes split=500",
         ),
         ("reads", "step map ref=a.fa"),
+        (
+            "alignment",
+            "step trim-alignment max-gaps=0.5 min-conservation=0.1 min-coverage=0.2 keep-at-least=0.3",
+        ),
         ("reads", "step variants ref=a.fa min-depth=3 min-quality=15.5"),
+        ("sam", "step severus"),
+        (
+            "sam",
+            "step severus control=n.bam calls=somatic min-support=5 min-sv-size=30 min-reference-flank=100 vaf-thr=0.2",
+        ),
         (
             "reads",
             "step verify ref=a.fa circular=yes min-depth=2 min-coverage=95 max-differences=1 end-margin=0 format=json on-fail=stop",
@@ -128,6 +137,28 @@ fn every_step_is_written_with_all_its_settings_and_read_back_the_same() {
 fn a_setting_that_does_not_fit_is_refused_by_name() {
     for (line, needle) in [
         ("step map", "map needs ref="),
+        ("step severus calls=somatic", "needs control="),
+        ("step severus control=n calls=best", "calls is all, somatic"),
+        (
+            "step severus min-support=0",
+            "min-support must be at least 1",
+        ),
+        ("step severus vaf-thr=2", "vaf-thr is a share"),
+        (
+            "step severus min-sv-size=-1",
+            "min-sv-size must be a number",
+        ),
+        ("step severus ref=a.fa", "no setting called ref"),
+        ("step trim-alignment", "needs a rule"),
+        ("step trim-alignment keep-at-least=0.5", "needs a rule"),
+        (
+            "step trim-alignment max-gaps=2",
+            "max-gaps is a share from 0 to 1",
+        ),
+        (
+            "step trim-alignment min-coverage=-1",
+            "min-coverage is a share",
+        ),
         ("step variants", "variants needs ref="),
         ("step verify", "verify needs ref="),
         ("step verify-assembly", "verify-assembly needs ref="),
@@ -192,6 +223,8 @@ fn a_setting_that_does_not_fit_is_refused_by_name() {
         "verify",
         "verify-assembly",
         "gapclose",
+        "trim-alignment",
+        "severus",
     ] {
         assert!(why.contains(name), "{why}");
     }
@@ -351,6 +384,29 @@ fn map_and_variants_use_the_reference_of_the_setting() {
     let rows: Vec<&str> = vcf.lines().filter(|l| !l.starts_with('#')).collect();
     assert_eq!(rows.len(), 1, "{vcf}");
     assert!(rows[0].starts_with(&format!("p1\t{}\t", at + 1)), "{vcf}");
+}
+
+#[test]
+fn the_map_step_writes_a_record_for_each_part_of_a_read_that_goes_elsewhere() {
+    let dir = Folder::new();
+    let g = genome(20_000, 41);
+    let path = dir.fasta("ref.fa", &g);
+    let turned = crate::seq::dna::revcom(&g[4000..8000]);
+    let seq = [&g[2000..4000], &turned, &g[8000..9500]].concat();
+    let one = Read {
+        name: "x".into(),
+        qual: vec![30; seq.len()],
+        seq,
+    };
+    let p = pipeline("reads", &format!("step map ref={path}"));
+    let (v, _) = answer(&p, "a", fastq(vec![one])).unwrap();
+    let Value::Sam(sam) = v else { panic!() };
+    let parts = sam
+        .lines()
+        .filter_map(|l| l.split('\t').nth(1)?.parse::<u16>().ok())
+        .filter(|flag| flag & 2048 != 0)
+        .count();
+    assert_eq!(parts, 2, "{} lines", sam.lines().count());
 }
 
 #[test]
@@ -605,4 +661,83 @@ fn the_least_coverage_of_a_verify_step_is_a_percentage() {
     };
     assert!(said("30").starts_with("PASS"), "{}", said("30"));
     assert!(said("99").starts_with("FAIL"), "{}", said("99"));
+}
+
+#[test]
+fn trim_alignment_drops_gappy_columns_and_the_sequences_that_cover_too_little() {
+    let p = pipeline(
+        "alignment",
+        "step trim-alignment max-gaps=0.5 min-coverage=0.5",
+    );
+    let rows = |all: &[(&str, &str)]| {
+        let rows = all
+            .iter()
+            .map(|(n, s)| (n.to_string(), s.as_bytes().to_vec()));
+        Value::Alignment(rows.collect())
+    };
+    let given = rows(&[
+        ("a", "ACGT-A"),
+        ("b", "ACGT-A"),
+        ("c", "ACGTCA"),
+        ("d", "A-----"),
+    ]);
+    let (kept, note) = answer(&p, "gene", given).unwrap();
+    // the fifth column has a gap in three of four; then d has a residue in one of the five columns left
+    assert_eq!(
+        kept,
+        rows(&[("a", "ACGTA"), ("b", "ACGTA"), ("c", "ACGTA")])
+    );
+    assert_eq!(note, "5 of 6 columns, 3 of 4 sequences kept; taken out: d");
+}
+
+/// SAM of four reads of the reference and, when `deleted`, four that skip 3000 bases of it in their CIGAR.
+fn alignments(deleted: bool) -> String {
+    let mut out = String::from("@SQ\tSN:c1\tLN:100000\n");
+    for i in 0..4 {
+        out += &format!("ref{i}\t0\tc1\t24001\t60\t15000M\t*\t0\t0\t*\t*\tNM:i:0\n");
+        if deleted {
+            out +=
+                &format!("var{i}\t0\tc1\t25001\t60\t5000M3000D5000M\t*\t0\t0\t*\t*\tNM:i:3000\n");
+        }
+    }
+    out
+}
+
+#[test]
+fn severus_calls_the_variants_of_a_sam_and_keeps_those_that_the_control_lacks() {
+    let dir = Folder::new();
+    let normal = |name: &str, deleted| {
+        let path = dir.0.join(name);
+        std::fs::write(&path, alignments(deleted)).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let (without, with) = (normal("without.sam", false), normal("with.sam", true));
+    let run_with = |settings: &str| {
+        let p = pipeline("sam", &format!("step severus {settings}"));
+        answer(&p, "a", Value::Sam(alignments(true))).unwrap()
+    };
+    let records = |v: &Value| -> Vec<String> {
+        let Value::Vcf(text) = v else { panic!() };
+        let data = text.lines().filter(|l| !l.starts_with("##"));
+        data.map(str::to_string).collect()
+    };
+    let (alone, note) = run_with("");
+    assert!(records(&alone)[0].ends_with("\tFORMAT\tsample"), "{note}");
+    assert!(records(&alone)[1].contains("SVTYPE=DEL;SVLEN=3000;END=33000"));
+    assert!(note.contains("1 calls: 1 DEL"), "{note}");
+
+    let (both, _) = run_with(&format!("control={without}"));
+    assert!(records(&both)[0].ends_with("\tsample\tcontrol"));
+    assert_eq!(records(&both).len(), 2);
+
+    // the control has the deletion too: it is a call of the pair, and not a somatic one
+    let (all, _) = run_with(&format!("control={with}"));
+    assert_eq!(records(&all).len(), 2);
+    let (somatic, note) = run_with(&format!("control={with} calls=somatic"));
+    assert_eq!(records(&somatic).len(), 1, "{note}");
+    assert!(records(&somatic)[0].ends_with("\tFORMAT\tsample"));
+
+    // the settings reach the caller: more reads are asked for than there are
+    let (none, _) = run_with("min-support=5");
+    assert_eq!(records(&none).len(), 1);
 }

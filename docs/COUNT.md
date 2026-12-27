@@ -7,7 +7,7 @@ counting and long-read assembly, after Subread and NECAT" (`docs/ROADMAP.md` 2.1
 helixloom count -a ANNOTATION [-o counts.tsv] [options] reads.sam...
 ```
 
-`ANNOTATION` is GTF, GFF3 or a SAF table (`GeneID Chr Start End Strand`, positions from 1, both ends counted). The alignments are SAM (not BAM),
+`ANNOTATION` is GTF, GFF3 or a SAF table (`GeneID Chr Start End Strand`, positions from 1, both ends counted). The alignments are SAM or BAM,
 for example from `helixloom map -a` (`docs/VARIANTS.md`) or from another aligner. With `-o` the table goes to the file and the summary to the
 file with `.summary` after it; without `-o` the table is written out and the summary goes to the standard error.
 
@@ -60,7 +60,7 @@ not match); it now looks the name up.
 
 * **Paired reads are not counted as fragments** (`--countReadPairs`, `-B`, `-C`, `-P`, `-d`, `-D`): reads of pairs are refused unless
   `--each-read` says to count each read on its own, so that nothing counts a pair twice without being asked. This is the biggest gap for RNA-seq.
-* **No BAM**, no junction counts (`-J`), no read shifting or extension (`--readShiftType`, `--readExtension5/3`, `--read2pos`), no chromosome alias
+* **No CRAM**, no junction counts (`-J`), no read shifting or extension (`--readShiftType`, `--readExtension5/3`, `--read2pos`), no chromosome alias
   file (`-A`), no groups by read group, no in-built annotations, no negative `--minOverlap`.
 * **Every aligned block is looked at** (the program's `--maxMOp` limit is not applied).
 * **Never compared with featureCounts**, and never run on real data. Whether it counts supplementary lines the same way is not known: here each

@@ -923,6 +923,7 @@ impl App {
         self.calculator_window(&ctx);
         self.fetch_window(&ctx);
         self.molcalc_window(&ctx);
+        self.tree_tick(&ctx);
         self.tree_window(&ctx);
         self.phylocnn_window(&ctx);
         self.species_window(&ctx);

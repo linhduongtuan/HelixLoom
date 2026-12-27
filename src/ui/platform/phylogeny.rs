@@ -9,10 +9,11 @@ use crate::pipeline::steps::Aligned;
 use crate::provenance::{Asked, Input, Provenance};
 use crate::remote::tasks::{Request, Response};
 use crate::remote::weight::Weight;
-use crate::seq::estimate::{estimate, Analysis, Estimate, EstimateOptions};
+use crate::seq::estimate::{Analysis, Estimate, EstimateOptions};
 use crate::seq::tree::DistanceModel;
 use crate::seq::treelayout::lay_out;
 use crate::ui::app::{Action, App};
+use crate::ui::background;
 use crate::ui::design::{self, Look, Tone};
 use crate::ui::job::{Job, Poll};
 use crate::ui::provenance as made_ui;
@@ -27,6 +28,8 @@ pub(in crate::ui) const GENERATION_RANGE: std::ops::RangeInclusive<usize> = 1_00
 #[derive(Default)]
 pub struct PhylogenyPage {
     job: Option<(Job<Result<Estimate, String>>, Instant)>,
+    /// The hold on a run that can be stopped: in a web page it estimates in a worker (`ui/background.rs`). It goes with `job`.
+    running: Option<background::Running>,
     /// What the estimation that is going was asked, with its settings; and, for the tree that it made (while that is the tree
     /// shown), the record of what made it.
     asked: Option<(Asked, EstimateOptions)>,
@@ -41,12 +44,29 @@ impl PhylogenyPage {
     pub fn is_running(&self) -> bool {
         self.job.is_some()
     }
+
+    /// End the run that can be stopped, if one is going, and say whether one was.
+    fn stop_running(&mut self) -> bool {
+        let was = self.running.take().is_some();
+        if was {
+            (self.job, self.asked) = (None, None);
+        }
+        was
+    }
+
+    /// A tree from elsewhere is going to be shown: a worker that is still estimating would put its answer over it.
+    pub(in crate::ui) fn another_tree_was_opened(&mut self) {
+        if self.stop_running() {
+            self.message = "The estimation was stopped, because another tree was opened.".into();
+        }
+    }
 }
 
 #[derive(Default)]
 struct Clicks {
     made: made_ui::Asks,
     run: bool,
+    cancel: bool,
     example: bool,
     to_alignment: bool,
     to_trees: bool,
@@ -95,7 +115,7 @@ const METHODS: [(Analysis, &str, &str); 4] = [
     (
         Analysis::Likelihood,
         "Maximum likelihood",
-        "Models JC69, K80, F81 and HKY85 compared by BIC; the tree improved by swaps.",
+        "Models JC69, K80, F81 and HKY85 compared by BIC; the tree searched by interchanges, perturbed and climbed again. It takes longer than the distance methods.",
     ),
     (
         Analysis::Bayesian,
@@ -107,8 +127,10 @@ const METHODS: [(Analysis, &str, &str); 4] = [
 impl App {
     /// Start a waiting estimation once the alignment is there, and collect a finished one.
     pub(super) fn phylogeny_tick(&mut self, ctx: &egui::Context) {
+        // an alignment that has been asked for and not begun is the one the tree is of
+        let alignment = &self.platform.alignment;
         let ready =
-            self.platform.alignment.result.is_some() && !self.platform.alignment.is_running();
+            alignment.result.is_some() && !alignment.is_running() && !alignment.run_when_shown;
         if self.platform.phylogeny.run_when_ready && ready && !self.platform.phylogeny.is_running()
         {
             self.platform.phylogeny.run_when_ready = false;
@@ -118,6 +140,10 @@ impl App {
         let Some(polled) = page.job.as_ref().map(|(job, _)| job.poll()) else {
             return;
         };
+        // the run is over, however it went: its worker goes with it
+        if !matches!(polled, Poll::Running) {
+            page.running = None;
+        }
         match polled {
             Poll::Running => ctx.request_repaint_after(WORKING_REDRAW),
             Poll::Done(Ok(done)) => {
@@ -182,12 +208,10 @@ impl App {
             options,
         ));
         let Place::There(remote) = place else {
-            let msa = aligned.msa();
             page.message = "Estimating…".into();
-            page.job = Some((
-                Job::spawn(ctx, move || estimate(&msa, &options)),
-                Instant::now(),
-            ));
+            let work = background::Work::Tree(aligned.msa(), options);
+            let (job, running) = background::spawn(ctx, work, |answer| answer?.into_tree());
+            (page.job, page.running) = (Some((job, Instant::now())), running);
             return;
         };
         page.message = "Estimating on the workstation…".into();
@@ -279,6 +303,10 @@ impl App {
         self.checks_win.open |= c.made.checks;
         if c.run || c.made.again {
             self.start_estimation(ui.ctx());
+        }
+        // not when the answer came in the frame of the click
+        if c.cancel && self.platform.phylogeny.stop_running() {
+            self.platform.phylogeny.message = "The estimation was cancelled.".into();
         }
         if c.to_alignment {
             out.push(Action::Go(Workspace::Alignment));
@@ -373,6 +401,9 @@ fn options_panel(
     }
     let state = (alignment.is_some(), page.is_running());
     c.run = run_button(ui, look, view, "Estimate tree", state);
+    if let Some(running) = &page.running {
+        c.cancel = running.cancel_row(ui, look);
+    }
     if !page.message.is_empty() {
         ui.label(RichText::new(&page.message).size(12.0).color(look.dim));
     }
@@ -440,3 +471,6 @@ fn result_panel(
         treeview::show(ui, look, &laid, &options, &mut page.camera, &mut None, true);
     });
 }
+
+#[cfg(test)]
+mod tests;

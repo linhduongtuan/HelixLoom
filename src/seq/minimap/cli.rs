@@ -110,6 +110,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
     if options.w == 0 {
         return Err("w must be 1 or more.".into());
     }
+    // reads against a reference: a read that goes elsewhere partway has a mapping for each part
+    options.split = !options.overlaps;
     Ok(Args {
         options,
         sam,

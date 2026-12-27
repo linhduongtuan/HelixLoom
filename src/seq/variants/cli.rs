@@ -1,6 +1,7 @@
 //! `helixloom variants`: map reads to a reference (or read their SAM), pile them up, and write the differences as VCF, the consensus and the
 //! depth.
 
+use super::bam;
 use super::call::{call_target, Calls, Params};
 use super::mapped::map_to_sam;
 use super::output::{consensus, depth_table, summary, vcf, Target};
@@ -13,8 +14,8 @@ pub const USAGE: &str = "\
 Usage: helixloom variants [options] REFERENCE READS
 
   The differences between reads and a reference, and the consensus, for a sample with one copy of the sequence (a plasmid, a bacterial
-  genome). REFERENCE is FASTA. READS is FASTA or FASTQ (packed with gzip or not; mapped here with the mapper of `helixloom map`) or a SAM file (not
-  BAM). The answer is a VCF with one haploid sample (docs/VARIANTS.md): the model is this program's own, and bcftools was not run.
+  genome). REFERENCE is FASTA. READS is FASTA or FASTQ (packed with gzip or not; mapped here with the mapper of `helixloom map`) or a SAM or
+  BAM file. The answer is a VCF with one haploid sample (docs/VARIANTS.md): the model is this program's own, and bcftools was not run.
 
   -o FILE            where to write the VCF (the standard output when left out)
   --consensus FILE   the consensus as FASTA: the reference with the calls made, N where too few reads
@@ -164,46 +165,53 @@ pub(crate) fn targets_of(sequences: Vec<reads::Read>) -> Result<Vec<(String, Vec
     Ok(targets)
 }
 
-/// The alignments of the reads: mapped here, or read from a SAM file whose targets agree with the reference.
+/// The alignments of the reads: mapped here, or read from a SAM or BAM file whose targets agree with the reference.
 fn alignments(a: &Args, targets: &[(String, Vec<u8>)]) -> Result<(Sam, bool), String> {
-    let text = crate::seq::gzip::read_to_string(&a.reads)
-        .map_err(|e| format!("Could not read {}: {e}", a.reads))?;
-    if is_sam(&a.reads, &text) {
-        if a.sam.is_some() {
-            return Err("The reads are a SAM file already: --sam writes the mapping that this program makes.".into());
-        }
-        let sam = sam::parse(&text).map_err(|e| format!("{}: {e}", a.reads))?;
-        for (name, length) in &sam.targets {
-            match targets.iter().find(|t| &t.0 == name) {
-                None => {
-                    return Err(format!(
-                        "The SAM file has the target {name}, which the reference does not."
-                    ))
-                }
-                Some(t) if t.1.len() != *length => {
-                    return Err(format!(
-                        "The SAM file gives {name} a length of {length}, and the reference has {}.",
-                        t.1.len()
-                    ))
-                }
-                Some(_) => {}
+    let sam = match bam::content(&a.reads)? {
+        bam::Content::Alignments(sam) => sam,
+        bam::Content::Other(bytes) => {
+            let text = String::from_utf8(bytes)
+                .map_err(|_| format!("Could not read {}: it is not text in UTF-8", a.reads))?;
+            let text = text.trim_start_matches('\u{feff}');
+            if !is_sam(&a.reads, text) {
+                let loaded: Vec<Read> =
+                    reads::from_text(text).map_err(|e| format!("{}: {e}", a.reads))?;
+                return Ok((map_to_sam(targets, &loaded, &a.mapping)?, false));
             }
+            sam::parse(text).map_err(|e| format!("{}: {e}", a.reads))?
         }
-        if let Some(r) = sam.records.iter().find(|r| {
-            r.target
-                .as_ref()
-                .is_some_and(|t| !targets.iter().any(|(n, _)| n == t))
-        }) {
-            return Err(format!(
-                "The read {} lies on {}, which the reference does not have.",
-                r.name,
-                r.target.as_deref().unwrap_or("*")
-            ));
-        }
-        return Ok((sam, true));
+    };
+    if a.sam.is_some() {
+        return Err("The reads are a SAM file already (or BAM): --sam writes the mapping that this program makes.".into());
     }
-    let loaded: Vec<Read> = reads::from_text(&text).map_err(|e| format!("{}: {e}", a.reads))?;
-    Ok((map_to_sam(targets, &loaded, &a.mapping)?, false))
+    for (name, length) in &sam.targets {
+        match targets.iter().find(|t| &t.0 == name) {
+            None => {
+                return Err(format!(
+                    "The alignment file has the target {name}, which the reference does not."
+                ))
+            }
+            Some(t) if t.1.len() != *length => {
+                return Err(format!(
+                "The alignment file gives {name} a length of {length}, and the reference has {}.",
+                t.1.len()
+            ))
+            }
+            Some(_) => {}
+        }
+    }
+    if let Some(r) = sam.records.iter().find(|r| {
+        r.target
+            .as_ref()
+            .is_some_and(|t| !targets.iter().any(|(n, _)| n == t))
+    }) {
+        return Err(format!(
+            "The read {} lies on {}, which the reference does not have.",
+            r.name,
+            r.target.as_deref().unwrap_or("*")
+        ));
+    }
+    Ok((sam, true))
 }
 
 fn write(path: &Option<String>, text: &str) -> Result<(), String> {

@@ -2,6 +2,8 @@ use super::*;
 use crate::pipeline::steps::Aligned;
 use crate::seq::codonalign::Codons;
 use crate::ui::app::{App, Startup};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 /// Twelve proteins of nine columns: the first five are alike, the next four vary, and the last is a gap in two rows.
@@ -216,6 +218,51 @@ fn the_progressive_method_aligns_with_the_settings_the_page_shows_and_the_record
         .made
         .as_ref()
         .is_some_and(|(_, e)| *e == Engine::Progressive(options)));
+}
+
+#[test]
+fn squint_aligns_from_the_page_and_the_record_and_the_kept_page_name_it() {
+    let mut app = App::new(Startup::default());
+    let ctx = egui::Context::default();
+    let page = &mut app.platform.alignment;
+    let given = crate::sample::tree_demo();
+    for d in &given {
+        page.add(&d.name, &d.seq);
+    }
+    page.engine = Engine::Squint;
+    // by the translation too: the proteins go to SQUINT, and the codons come back
+    for codons in [None, Some(Codons::default())] {
+        app.platform.alignment.codons = codons;
+        app.platform.alignment.result = None;
+        app.start_alignment(&ctx);
+        let end = Instant::now() + Duration::from_secs(60);
+        while app.platform.alignment.result.is_none() {
+            app.alignment_tick(&ctx);
+            assert!(Instant::now() < end, "gave up waiting");
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        let page = &app.platform.alignment;
+        let result = page.result.as_ref().expect("an alignment");
+        assert!(
+            result.engine.starts_with(crate::seq::squint::NAME),
+            "{}",
+            result.engine
+        );
+        assert_eq!(result.rows.len(), given.len());
+        assert!(
+            !page.message.contains("earlier version"),
+            "{}",
+            page.message
+        );
+        let (record, engine) = page.made.as_ref().expect("the record");
+        assert!(*engine == Engine::Squint);
+        assert!(record.to_text().contains("SQUINT"), "{}", record.to_text());
+    }
+    let kept = app.platform.alignment.kept();
+    let mut back = AlignmentPage::default();
+    back.put_back(&kept).expect("put back");
+    assert!(back.engine == Engine::Squint);
+    assert!(back.made.is_some_and(|(_, e)| e == Engine::Squint));
 }
 
 #[test]
@@ -443,4 +490,152 @@ fn the_choice_is_on_the_page_with_the_frame_and_the_code_once_it_is_ticked() {
         text.contains("Reading frame") && text.contains("Genetic code"),
         "{text}"
     );
+}
+
+/// A page with an alignment going that can be stopped, as SQUINT is in a browser: its answer is sent by hand, and the flag
+/// says whether its worker has been ended.
+fn one_that_can_be_stopped(
+    app: &mut App,
+) -> (mpsc::Sender<Result<Aligned, String>>, Arc<AtomicBool>) {
+    app.workspace = crate::ui::platform::Workspace::Alignment;
+    let (send, answer) = mpsc::channel();
+    let (running, ended) = crate::ui::background::a_run_to_stop();
+    let page = &mut app.platform.alignment;
+    page.add("a", b"MKTAYIAK");
+    page.add("b", b"MKTAYIAKQ");
+    page.job = Some(Job::spawn(&egui::Context::default(), move || {
+        answer.recv().expect("an answer")
+    }));
+    page.running = Some(running);
+    (send, ended)
+}
+
+#[test]
+fn an_alignment_that_can_be_stopped_has_a_cancel_button_that_ends_its_worker() {
+    let mut app = App::new(Startup::default());
+    app.platform.alignment.set_result(family());
+    let (_send, ended) = one_that_can_be_stopped(&mut app);
+    let mut screen = crate::ui::testing::Screen::new();
+    screen.settle(&mut app);
+    assert!(!ended.load(Ordering::SeqCst));
+    screen.click(&mut app, "Cancel");
+    assert!(ended.load(Ordering::SeqCst), "the worker was ended");
+    let page = &app.platform.alignment;
+    assert!(!page.is_running());
+    assert_eq!(page.message, "The alignment was cancelled.");
+    assert!(
+        page.result.as_ref().is_some_and(|a| a.engine == "test"),
+        "the alignment that was there stays"
+    );
+    screen.settle(&mut app);
+    assert!(screen.find("Cancel").is_none(), "{}", screen.text());
+}
+
+#[test]
+fn a_worker_goes_with_its_run_however_the_run_ends() {
+    let failed = "SQUINT stopped before it was done.".to_string();
+    // an answer, a failure, and no answer at all (the sender is dropped and the job dies)
+    for answer in [Some(Ok(family())), Some(Err(failed)), None] {
+        let mut app = App::new(Startup::default());
+        let ctx = egui::Context::default();
+        let (send, ended) = one_that_can_be_stopped(&mut app);
+        app.alignment_tick(&ctx);
+        assert!(!ended.load(Ordering::SeqCst), "not while it runs");
+        match answer {
+            Some(answer) => send.send(answer).expect("sent"),
+            None => drop(send),
+        }
+        wait_for_alignment(&mut app, &ctx);
+        assert!(ended.load(Ordering::SeqCst));
+        assert!(app.platform.alignment.running.is_none());
+    }
+}
+
+#[test]
+fn an_alignment_that_cannot_be_stopped_has_no_cancel_button() {
+    let mut app = App::new(Startup::default());
+    let (_send, _ended) = one_that_can_be_stopped(&mut app);
+    app.platform.alignment.running = None;
+    let mut screen = crate::ui::testing::Screen::new();
+    screen.settle(&mut app);
+    assert!(app.platform.alignment.is_running());
+    assert!(screen.find("Cancel").is_none(), "{}", screen.text());
+}
+
+#[test]
+fn cancelling_the_alignment_that_a_tree_waits_for_starts_no_tree() {
+    let mut app = App::new(Startup::default());
+    // an older alignment is on the page: the tree would be made from it, once nothing runs
+    app.platform.alignment.set_result(family());
+    let (_send, _ended) = one_that_can_be_stopped(&mut app);
+    app.platform.phylogeny.run_when_ready = true;
+    let before = app.platform.phylogeny.message.clone();
+    let mut screen = crate::ui::testing::Screen::new();
+    screen.settle(&mut app);
+    assert!(
+        app.platform.phylogeny.run_when_ready,
+        "it waits for the run"
+    );
+    screen.click(&mut app, "Cancel");
+    screen.settle(&mut app);
+    assert!(!app.platform.phylogeny.run_when_ready, "and no longer");
+    assert_eq!(app.platform.phylogeny.message, before, "none was started");
+}
+
+#[test]
+fn a_tree_waits_for_an_alignment_that_has_been_asked_for_and_not_begun() {
+    let mut app = App::new(Startup::default());
+    // the Phylogeny example was asked for while another alignment ran, and that one has just come in
+    let page = &mut app.platform.alignment;
+    page.set_result(family());
+    page.run_when_shown = true;
+    app.platform.phylogeny.run_when_ready = true;
+    app.phylogeny_tick(&egui::Context::default());
+    assert!(!app.platform.phylogeny.is_running(), "not of the other one");
+    assert!(app.platform.phylogeny.run_when_ready);
+}
+
+#[test]
+fn an_alignment_opened_while_a_worker_aligns_is_not_written_over_by_its_answer() {
+    let mut app = App::new(Startup::default());
+    let ctx = egui::Context::default();
+    let (send, ended) = one_that_can_be_stopped(&mut app);
+    let opened = Aligned {
+        engine: "opened".into(),
+        ..family()
+    };
+    let page = &mut app.platform.alignment;
+    page.show_aligned(opened, "The alignment of the Pipelines run.");
+    assert!(ended.load(Ordering::SeqCst), "the worker was ended");
+    assert!(!page.is_running());
+    let _ = send.send(Ok(family()));
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(5));
+        app.alignment_tick(&ctx);
+    }
+    let page = &app.platform.alignment;
+    assert_eq!(
+        page.result.as_ref().map(|a| a.engine.as_str()),
+        Some("opened")
+    );
+    assert_eq!(page.message, "The alignment of the Pipelines run.");
+}
+
+#[test]
+fn an_example_is_not_loaded_over_an_alignment_that_is_running() {
+    use crate::ui::platform::Workspace;
+    for example in [Workspace::Alignment, Workspace::Phylogeny] {
+        let mut app = App::new(Startup::default());
+        let (_send, ended) = one_that_can_be_stopped(&mut app);
+        app.load_example(example);
+        let page = &app.platform.alignment;
+        assert!(!page.run_when_shown, "{example:?}");
+        assert!(!app.platform.phylogeny.run_when_ready, "{example:?}");
+        let said = match example {
+            Workspace::Phylogeny => &app.platform.phylogeny.message,
+            _ => &page.message,
+        };
+        assert_eq!(said, "Try the example again when this run has finished.");
+        assert!(!ended.load(Ordering::SeqCst), "{example:?}");
+    }
 }

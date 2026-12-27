@@ -662,7 +662,7 @@ which needs the original's test data or its program: a download that waits for a
 
    The full plan is to read a GFA, give each contig a multiplicity from its depth and links, bridge
    single-copy contigs with long reads (stage 3), merge, detect and close circular replicons, rotate them to a start gene. The paper gives
-   no bridge-scoring formula, so the scoring is this program's own and says so. No polishing (Racon, Pilon and Medaka stay external).
+   no bridge-scoring formula, so the scoring is this program's own and says so. No polishing here (`helixloom polish` after Racon does that, 2.27; Pilon and Medaka stay external).
 7. **Pipelines**. **Graph evaluation built, 25 November 2026.** The typed `gfa-inspect` step checks each GFA file in a folder and gives its
    own summary, on this computer or the workstation. The complete assembly workflows are still open. [Batch graph evaluation](PIPELINES.md#evaluating-a-folder-of-assembly-graphs)
 
@@ -673,7 +673,7 @@ which needs the original's test data or its program: a download that waits for a
    Medaka; the 30 bp overlap and 95 % identity rules are in its README), and of the multiplex-MinION protocol (the paper's method), as pipeline
    files that call the external programs where they are installed and, as stages 2 to 6 are built, the built-in ones.
 
-**Not planned**: basecalling, Canu, Flye, Medaka, Racon, Pilon, SPAdes' own error correction and scaffolding, and anything that needs the
+**Not planned**: basecalling, Canu, Flye, Medaka, Pilon (Racon is built: 2.27), SPAdes' own error correction and scaffolding, and anything that needs the
 GPL source. **Stage 1 (gffread) has not been run against `gffread`**: its examples folder is small, and fetching it needs a yes.
 
 ### 2.8 Tree drawing and editing after FigTree and TreeGraph 2, and primers from an alignment (asked on 20 November 2026)
@@ -730,8 +730,9 @@ from the specification, the paper and the manual, and no source is read for copy
    `report`; two example routes, `plasmid-check` and `nanopore-checked`, end in a check against the expected plasmid. Not exported to Snakemake or
    Nextflow; not drawn in the window beyond running them.
 
-**Not planned**: BAM and CRAM (a binary format in compressed blocks), diploid and population calling, DeepVariant (a neural network that needs
-weights), structural variant calling, short-read mapping with an FM-index (bwa-mem2), and anything that needs GPL source.
+**Not planned**: CRAM, diploid and population calling, DeepVariant (a neural network that needs weights), short-read mapping with an
+FM-index (bwa-mem2), and anything that needs GPL source. (BAM input and structural variant calling were on this list until 8 December 2026:
+see 2.18.)
 
 ### 2.10 Read counting and long-read assembly, after Subread and NECAT (asked on 26 November 2026)
 
@@ -788,7 +789,7 @@ what exists and its rules are written down exactly, so it is first.
    fixed by rewriting the filling-in. **Never run on real reads or compared with Subread**; no pairs, no junctions, no BAM, not for a large genome.
 
 **Not planned**: spliced alignment (`subjunc`) and junction discovery, single-cell counting (`cellCounts`), `exactSNP` (the variant caller of
-2.9 does that work with another model), the SV and long-indel assembly of Subread, NECAT's grid and scale for large genomes, and polishing.
+2.9 does that work with another model), the SV and long-indel assembly of Subread, NECAT's grid and scale for large genomes, and polishing (a Racon-style polish is built: 2.27).
 
 ### 2.11 Pan-genome-wide association, after Scoary (asked on 29 November 2026)
 
@@ -834,7 +835,7 @@ so it is rebuilt from its paper (Xu et al., *GigaScience* 2020, 9:giaa094) and i
    corrector; the README's option names and output files; a pipeline step. The rules that neither the paper nor the README give (what makes a
    candidate, a fill that shortens a gap, `--max_nread`, `--g_check`) are the program's own. **Never run on real data or compared with
    TGS-GapCloser.**
-2. **Not planned until asked**: correction with short reads (Pilon) or Racon, and large genomes (all reads are held in memory).
+2. **Not planned until asked**: correction with short reads (Pilon) or Racon, and large genomes (all reads are held in memory). Racon-style polishing was asked for later and is built (2.27).
 
 ### 2.14 Assembly statistics and editing, after gfastats (asked on 5 December 2026)
 
@@ -893,6 +894,145 @@ the file formats; the code is written anew).
    and at 35 % in 34 of 42 when last measured (a test guards at least 38 and 28); shorter exons and more distant proteins are missed.
 2. **Not planned until asked**: the two-protein rules of compleasm, its protein mode, `--autolineage`, downloading lineages, a window, a
    pipeline step, a workstation job; comparing with miniprot and compleasm on a real lineage once one is downloaded.
+
+### 2.18 Structural variants, after Severus and Jasmine (asked on 8 December 2026)
+
+The owner asked to reimplement https://github.com/KolmogorovLab/Severus (BSD-3-Clause) and https://github.com/mkirsche/Jasmine (MIT), and
+what the roadmap lacked around them. The licences allow their sources to be read; both are written anew in Rust. This takes "structural
+variant calling" and BAM input off the "Not planned" list of 2.9.
+
+1. **BAM input: built, 8 December 2026** (`src/seq/variants/bam.rs`): `variants`, `count` and `severus` read SAM or BAM (the compression is
+   BGZF, which `flate2` unpacks). `severus` takes a file record by record; `variants` and `count` hold all records of a file at once.
+   **Read only; no CRAM, no index, never compared with samtools**: the BAM files of the tests are written by the tests themselves, and one
+   record typed byte by byte from the specification.
+2. **`helixloom severus`: built, 8 December 2026** (`docs/SEVERUS.md`, `src/seq/severus/`): deletions, insertions, duplications,
+   inversions and breakends of long reads, somatic with a matched normal or a panel of normals, a VCF and a table of every event with the
+   filter that stopped it. **Run on made-up alignments and on simulated reads of a 60 kb genome through this program's mapper, where the
+   four planted changes were found and their shares of reads came out low (0.35 to 0.39 for about 0.5 expected: see the document); never run
+   on real reads, on minimap2's output or beside Severus.** The breakpoint graph, complex event types, VNTR, phasing output and genotypes are
+   not built.
+3. **`helixloom jasmine`: built, 8 December 2026** (`docs/JASMINE.md`, `src/seq/jasmine/`): the structural variants of several VCF files
+   merged, with the options of Jasmine's merging. **Never run beside Jasmine or on another caller's VCF.** Iris and the screenshots are not
+   built.
+4. **Pipeline step `severus`, and `trim-alignment`: built, 8 December 2026** (`docs/PIPELINES.md`): `map` then `severus` ends a route from
+   reads to structural variants, with a matched normal as a side file. Merging the VCFs of several samples is not a step.
+5. **A record for each part of a split read: built, 8 December 2026** (`docs/MAP.md`, jumps): `helixloom map` and the pipeline's `map`
+   step cut a chain that jumps over unrelated bases, so the parts of a read on both sides of an inversion are written; `variants` and
+   `verify` keep whole chains. In the simulation of item 2 no part of 200 bases or more is lost any more (48 of 635 were).
+6. **Not done:** comparing both tools with the originals on real data (needs downloads that are not yet allowed); a window; a workstation
+   job.
+
+### 2.19 Genome size from k-mers, after GenomeScope (asked on 8 December 2026)
+
+The owner asked to reimplement https://github.com/schatzlab/genomescope (Apache-2.0: its R script was read; the code is written anew).
+
+1. **`helixloom genomescope`: built, 8 December 2026** (`docs/GENOMESCOPE.md`, `src/seq/genomescope/`): the size, heterozygosity, repeats and
+   read error rate of a diploid genome from a k-mer spectrum (`helixloom kat hist`, `jellyfish histo`) or from reads, the summary and
+   parameter files and the two plots as SVG. **Run on spectra made from the model and on simulated reads of a 100 kb genome only; never on
+   real reads and never beside GenomeScope** (R is not installed).
+2. **Not planned until asked**: GenomeScope 2.0 (polyploids), a window, a pipeline step, a workstation job.
+
+### 2.20 Assembly from read overlaps, a port of miniasm (asked on 8 December 2026)
+
+The owner asked to reimplement https://github.com/lh3/miniasm (MIT: its source was read; the code is written anew).
+
+1. **`helixloom miniasm`: built, 8 December 2026** (`docs/MINIASM.md`, `src/seq/miniasm/`): the overlaps of long reads in PAF (from
+   `helixloom map -x ava-ont`) trimmed, laid out as a string graph, cleaned and written as unitigs in GFA, with `-p sg`, `bed` and `paf` as
+   miniasm has them. **Run on hand-made cases and simulated reads of random genomes without repeats only; never on real reads, on
+   minimap2's overlaps or beside miniasm.**
+2. **Not done:** a consensus step (a unitig is as wrong as its reads); a pipeline step; a window; a workstation job. `helixloom gfa inspect`
+   and `helixloom gfastats` refuse its `a` and `x` lines.
+
+### 2.21 Judging an assembly by the k-mers of reads, a port of merqury (December 2026)
+
+https://github.com/marbl/merqury (public domain: its scripts and Java were read; the code is written anew).
+
+1. **`helixloom merqury`: built, 9 December 2026** (`docs/MERQURY.md`, `src/seq/merqury/`): `best-k`; QV for each assembly and sequence,
+   completeness, the spectra-cn and spectra-asm tables with SVG pictures and the BED of k-mers no read has; with the parents' reads the
+   hap-mers, phase blocks, switch errors and N50 of blocks, contigs and scaffolds. The cut-off for solid k-mers is this program's own rule.
+   **Run on hand-made cases and simulated reads of random genomes of up to 1 Mb only; never on real reads and never beside merqury.**
+2. **Not done:** counting on disk (k-mers are held in memory, so small genomes only); homopolymer compression; the blob and N-curve plots;
+   a pipeline step; a window; a workstation job.
+
+### 2.22 Clustering long transcriptome reads by gene, after isONclust
+
+isONclust (https://github.com/ksahlin/isONclust) is under the GPL-3.0: none of its source was read; the program is written from notes on
+its paper and README.
+
+1. **`helixloom isonclust`: built, 9 December 2026** (`docs/ISONCLUST.md`, `src/seq/isonclust/`): long cDNA reads in FASTQ clustered by
+   gene in one greedy pass (shared minimizers of homopolymer-compressed reads, then alignment to the first read of a cluster),
+   `final_clusters.tsv`, and `write_fastq`. **Run on simulated reads only; never on real reads or beside isONclust.**
+2. **Not done:** a consensus or isoforms for a cluster; reverse complements; alignment of pairs over about 6,000 x 6,000 bases; a trial on
+   millions of reads; a pipeline step; a window; a workstation job.
+
+### 2.23 Exact pairwise alignment by wavefronts, after WFA and BiWFA (9 December 2026)
+
+1. **`helixloom wfa`: built, 9 December 2026** (`docs/WFA.md`, `src/seq/wfa/`): the cheapest gap-affine alignment of every query with every
+   reference sequence from end to end, as PAF with the CIGAR, optionally on either strand; the search from both ends (BiWFA) keeps memory in
+   proportion to the cost, and a pair that would cost more than `--max-cost` is given up. Written anew after WFA2-lib (MIT). **The costs agree
+   with the program's own Gotoh aligner on simulated pairs; never run on real sequences or beside WFA2-lib.**
+2. **Not done:** free ends and local alignment; two-piece gap costs; SIMD code and threads inside one alignment; use by the rest of the
+   program (the Gotoh aligner stays where it was); a window, a pipeline step, a workstation job.
+
+### 2.24 A better search for the maximum-likelihood tree, after IQ-TREE (9 December 2026)
+
+IQ-TREE (https://github.com/iqtree/iqtree2) is under the GNU GPL v2: **none of its source was read**; the search is written from its paper
+(Nguyen, Schmidt, von Haeseler and Minh, *Mol. Biol. Evol.* 32:268-274, 2015). Written from the paper; IQ-TREE's source not read; not
+compared with IQ-TREE on real data.
+
+1. **The stochastic nearest-neighbour search: built, 9 December 2026** (`docs/TREES.md`, `src/seq/likelihood/search.rs` and `search/`): the
+   *Maximum-likelihood tree* analysis and `helixloom ancestral` without `--tree` start from the neighbour-joining tree and climb by nearest-neighbour
+   interchanges, now **every interchange that helps in one round, scored from the partial likelihoods of the four subtrees around its
+   branch kept for the whole tree** (one round takes time in proportion to the tips and the patterns), and then perturb one of the best five trees
+   found, drawn at random (0.5 (n - 3) random interchanges, at least two), climb again, and stop after 100 climbs in a row that found nothing better; the seed
+   is fixed. **On 20 simulated alignments of 20 to 58 tips the ln L was higher than the older search's on 6, the same on 14, lower on none, and
+   it took 8.0 times as long** (the older climb stops after 20 interchanges, which was what held it back on the largest of the six gains: 39.0 is 12.5 with that limit lifted; branch
+   lengths are none of the gain); at 100 tips and 3,000 patterns it takes about a minute and a half. **Tools ▸ Phylogenetic Tree took the whole program's time for the search
+   (8.6 s for 20 tips x 926 patterns, where the older search took 0.2 s); it now runs on a worker thread (tested without a screen, never looked at in a real window). In a browser page it runs in a Web Worker since 16 December, with a cancel button (`docs/WEB.md`); there is no progress, and no cancel on the desktop.** The number of climbs is capped by the size
+   of the tree and the alignment (40 for 200 tips and 5,000 patterns); 40 climbs cost 0.0 to 0.2 ln L on three alignments of 48 to 58
+   tips, and at 200 tips the cap was not compared with a longer search. Tested against every tree of 4, 5 and 6 tips. **Not compared with IQ-TREE; run on simulated alignments only.** Where the
+   likelihood is on the GPUs the older search is used (not run here).
+2. **Not done:** rate variation between sites (+G) and the other models of IQ-TREE; a hundred parsimony trees as starts; fitting the model again
+   after the search; the cap against a longer search for big trees; a trial on a real alignment or beside IQ-TREE, RAxML or PhyML; a way
+   to stop a search, a time limit that does not depend on the cores, the search on a browser page; the memory guard counted per search, where a pipeline runs several at once.
+
+### 2.25 Judging an assembly by read coverage, after HMM-Flagger (10 December 2026)
+
+HMM-Flagger (https://github.com/mobinasri/flagger, MIT): **none of its source was read**; the program is written from five of its documents (README files), read as text, and was not run beside it.
+
+1. **`helixloom flagger`: built, 10 December 2026** (`docs/FLAGGER.md`, `src/seq/flagger/`): the assembly is cut into windows (presets hifi 16000, ont-r9 16000, ont-r10 8000); a four-state Gaussian HMM (Err, Dup at half the haploid coverage, Hap, Col at 2, 3, ... times it) is fitted by Baum-Welch with the means tied and the variances tied as variance = v x mean; Viterbi gives the calls, with a minimum block length for Err, Dup and Col. Input is a `.cov` file (gzip or not), sorted SAM or BAM (the coverage is counted here, one contig at a time, with `--write-cov`), or an assembly with reads mapped by the program's own mapper. The answer is `final_flagger_prediction.bed`, `prediction_summary_final.tsv`, the initial and final emission and transition tables and `loglikelihood.tsv`. Secondary alignments are not counted unless `--count-secondary` says so (counting them hides a false duplication; measured on the made-up assembly). **Measured on coverage made by the model: 99.99 % of 27,500 bases called as made (fitted Hap mean 30.05 for 30); on a made-up assembly with a planted collapse, false duplication and wrong region: 100 % of inner windows right in every region except the two false-duplication copies (81 % and 88 % Dup); one Gaussian for Err turns into a spike at 0 beside a contig with no coverage (Err recall 32 % against 99 %). Never run on real reads or an assembly, and never beside HMM-Flagger.**
+2. **Reviewed the same day by a second reader, who found five defects, all fixed with a test that failed before:** a collapse far above Col dragged the haploid windows into Dup (Hap mean 65.4 and 99.0 % Dup before; 30.28 after); a start estimate fooled by a few windows far above the mode; a SAM or BAM header claiming a huge contig panicked or asked for terabytes; an unwritable output folder was found only after the whole fit; bases in no run of a `.cov` file were taken as coverage 0 without a word (now said on stderr). 72 tests; 14 further deliberate breakages, each caught by a named test.
+3. **Not done:** the dependency factors between windows; the truncated-exponential and negative-binomial emissions (so the fit is not the documents' default model); the high-MAPQ ratio constraints; coverage-bias annotations and their projection; the conservative BED (self-alignment filter); Secphase; regions with parameters of their own; chunks of a contig on several threads and `--threads`; a random start; unsorted alignment files (refused); `--assembly` for large genomes (all alignments held in memory); speed and memory of a large genome (about 100 bytes a window in the fit, none measured); a pipeline step; a window; a workstation job. Not checked: that `samtools depth` skips duplicate and QC-fail reads (from memory), which this program counts; a fit from a poor start can end with the labels shifted, and one or a few windows cannot fix the parameters (tried by hand, said in the document).
+
+### 2.26 Removing HiFi reads that still hold adapter sequence, after HiFiAdapterFilt (10 December 2026)
+
+HiFiAdapterFilt (https://github.com/sheinasim-USDA/HiFiAdapterFilt) is under the GPL-3.0 (its README says public domain in the United States; treated as GPL): only its README was read, none of its scripts or adapter database, and BLAST+ was not read or run. It finds adapters with BLAST; this program has none, so the search is its own.
+
+1. **`helixloom hifiadapt` (alias `hifiadapterfilt`): built, 10 December 2026** (`docs/HIFIADAPT.md`, `src/seq/hifiadapt/`): PacBio BAM, FASTQ or FASTA (gzip or not) read a batch at a time; the built-in SMRTbell blunt adapter (or `--adapters FASTA`), each with its reverse complement, found by exact 11-base seeds and a local alignment (+2, -3, gap 5 + 2g, the program's own choice); a hit when it has at least `-l` 44 columns at `-m` 97 percent identity; `PREFIX.contaminant.blastout`, `.blocklist`, `.filt.fastq.gz` and `.stats`, put in place after the work has ended well, never over an input. **Run on simulated reads with planted adapters only; never on real reads, never beside HiFiAdapterFilt or BLAST; the adapter sequence (45 bases) is from memory and is not checked against any database.**
+2. **Reviewed the same day by a second reader:** against a plain Smith-Waterman over the whole read, the search missed nothing and gave no wrong coordinate in 24,000 reads of three to six edits and, in an ignored half-minute test, 521,320 reads of one or two edits at every place (built-in adapter, defaults and `-m 95`). Three defects were fixed with a failing test each (a header that is not UTF-8 was rewritten; memory for candidate places was not bounded; percents typed as decimals were rounded wrongly) and the document corrected (a raw BAM is refused, not read). **A hit that passes by the numbers is not always found, by design:** 28 of the 364 single edits of the adapter give no hit at the defaults because the best local alignment stops short of a change two or three bases from an end. 73 tests; 11 further deliberate breakages, four of which first went uncaught and led to stronger tests.
+3. **Not done:** the mode that takes an NCBI FCS-adaptor report (`-f`, `-r`: the README does not give the format; refused with an explanation); the standard input; SAM text; special handling of aligned BAM (flags and orientation are not looked at); trimming instead of removing; other adapters and overlapping copies tried against a brute force; a measured speed and memory on a large file (a by-hand figure only); a pipeline step; a window; a workstation job.
+
+### 2.27 Polishing a draft with the reads that overlap it, after Racon (10 December 2026)
+
+Racon (https://github.com/lbcb-sci/racon) is under the MIT licence: only its README was read; none of its source was read and it was not run. The program is written anew from the README and from what is known of the paper and of the partial-order graph papers, whose text was not open.
+
+1. **`helixloom polish` (also `helixloom racon`): built, 10 December 2026** (`docs/POLISH.md`, `src/seq/polish/`): a draft, or with `-f` the reads themselves, put right by the reads that overlap it. Overlaps come from PAF (with or without a CIGAR), SAM or MHAP, or are made by the program's own mapper (`--map` or `-`); each target is cut into windows, each overlap's CIGAR is cut at the window edges, a partial-order graph is made for each window and its heaviest bundle is the new window; the windows are joined and the ends trimmed; FASTA with `LN`, `RC` and `XC` tags. The README's options `-u -f -w -q -e --no-trimming -m -x -g -t` are all here, with `-o` and `--map` added. **Run on made-up genomes only: a 6,000-base draft with 183 edits from the truth came out with 3, a 4,000-base draft with 127 came out with 0, and reads with 9.4 % errors came out with 1.0 %. Never run on real reads, never beside Racon, and its output is not claimed to equal Racon's; MHAP and SAM from other programs were never read.**
+2. **Not done:** a comparison with Racon or any other polisher; real reads and the errors that depend on the bases around (runs of one base); MHAP written by another program; a banded alignment (a layer needing over 8,000,000 cells is left out); GPU use and a wrapper that splits the targets into pieces; trimming at the edge of every window; a trial on a genome larger than a few kilobases or on memory use; a pipeline step; a window; a workstation job.
+
+### 2.28 Folding with colabfold-cuda: an adapter, not a reimplementation (10 December 2026)
+
+colabfold-cuda (https://github.com/sokrypton/colabfold-cuda, the Beer-ware licence for its own code) runs AlphaFold 2, AlphaFold 3 and ESMFold2 as native CUDA programs. **It is not reimplemented here**: that would be model code, CUDA kernels and weights (AlphaFold 3's under non-commercial terms, each model's under its authors' own), it needs an NVIDIA GPU that this computer does not have, and the weights are large downloads that were not asked for. HelixLoom runs a folding program as a separate program on the workstation (`--fold-command`), so what is built is the join.
+
+1. **`deploy/colabfold_cuda_fold.sh`: built, 10 December 2026** (`DEPLOY.md` step 5, `src/remote/run/tests/colabfold.rs`): the workstation runs `PROGRAM input.fasta output.pdb`; the script reads the sequence, checks it (letters and chain breaks only, before anything runs), and `exec`s `cf-ef2` (the default), `cf-af2` or `cf-af3`, so that the job's time limit kills the program and not just a shell; `COLABFOLD_CUDA_MODEL`, `_DIR`, `_WEIGHTS` and `_SEARCH=1` (which sends the sequence out of the network, off by default) choose what to run. Seven tests use stand-in programs that record what they were given. **Never run against colabfold-cuda, which was not built or downloaded; only its README and those of `cf-ef2` and `cf-af2` were read; whether its options are as the README says on the version someone builds, whether a fold works and how good it is, are not shown.**
+2. **Not done:** a trial on a machine with a GPU and a built colabfold-cuda; a window or a pipeline step that names it.
+
+### 2.29 Alignment that leaves unrelated sequences apart: SQUINT (14 December 2026)
+
+SQUINT (https://github.com/veg/squint, Sergei L. Kosakovsky Pond and others) is under the MIT licence, so **its source is in HelixLoom** (`vendor/squint/`, commit `c605371`, version 0.2.2; the changes are listed in `vendor/squint/VENDORED.md`, the notice is in `CREDITS.md`) and was not rewritten.
+
+1. **Built, 14 December 2026** (`docs/SQUINT.md`, `src/seq/squint.rs`, `src/seq/squint/`): *SQUINT (multiscale)* on the Alignment page and as a workstation job, DNA or protein, the rows holding exactly the letters that came in, each group with nothing in common in columns of its own; `helixloom squint` with upstream's commands behind a check that no output is an input; the `.hdb` SQLite archive only with `--features squint-hdb`. **Upstream's codon mode, its own choice for coding DNA, leaves out stops, bases around frameshifts and trailing bases: the page does not use it, and the command line warns.**
+2. **Reviewed the same day by two second readers, who found six things, all dealt with:** more than about 6,000 alike sequences overflowed the stack and ended the program (now on a deep stack, with a test that aborts without it); memory and the size of the answer were unbounded (now limited); a manifest's archives and, on Unix, a hard link of an input could be written over; a false warning for NEXUS names with blanks; the list of changes to the vendored source was short of one.
+3. **Not done:** a comparison with MAFFT or MUSCLE, the preprint's benchmarks, real data; a pipeline step (`align` in a pipeline is still the built-in aligner or MAFFT); progress of a long run (in the web version SQUINT runs in a Web Worker since 16 December, so the page goes on and *Cancel* ends the run; on the desktop there is no cancel); the web app with it was tried in one browser on a Mac (16 December), no other browser or a phone; search, index, fingerprint and ancestors tried only by upstream's tests.
 
 ### 2.4 Trust
 * ★ **A benchmark page (M).** For every analysis, say how it was checked and how accurate it is (the golden tests already
@@ -1136,6 +1276,8 @@ One codebase, two targets: the same Rust program compiled to WebAssembly runs in
    check and write are not one step, so two tabs can cross within a thousandth of a second.
 4. **W4 (L)**: accounts and shared projects on the server; background jobs in web workers; installable app (PWA) that
    works offline for the editor and viewers; WebGPU for rendering large trees and alignments.
+   **Built in part, 16 December 2026: background jobs in a web worker** for the built-in multiple aligners, estimating a tree and *Run
+   pipeline*, each with a cancel button (`docs/WEB.md`); the other long jobs still run in the page.
    **Built in part, 17 November 2026: the page can be installed and opens without a network** (`docs/WEB.md`, *Installed,
    and without a network*): a manifest, two icons drawn by the program itself, and a service worker that keeps the files
    of its build and answers nothing else, so that a call to a workstation is never looked at or kept. Three independent

@@ -277,6 +277,15 @@ fn reads_of_a_sample_with_three_planted_differences_give_those_and_the_consensus
         0
     );
     assert_eq!(std::fs::read_to_string(p("again.vcf")).unwrap(), vcf);
+    // the same alignments as BAM give the same answer
+    let it = crate::seq::variants::sam::parse(&sam).unwrap();
+    let packed = crate::seq::variants::bam::testing::bam(&it.targets, &it.records);
+    std::fs::write(p("m.bam"), packed).unwrap();
+    assert_eq!(
+        run(&args(&["-o", &p("bam.vcf"), &p("ref.fa"), &p("m.bam")])),
+        0
+    );
+    assert_eq!(std::fs::read_to_string(p("bam.vcf")).unwrap(), vcf);
     std::fs::remove_dir_all(&c.dir).ok();
 }
 
@@ -335,4 +344,40 @@ fn the_vcf_goes_to_the_standard_output_when_no_file_is_named_and_a_file_that_can
         1
     );
     std::fs::remove_dir_all(&c.dir).ok();
+}
+
+/// As `helixloom variants ref.fa /dev/stdin < reads`: on a Mac every opening of it goes on where the last one stopped.
+#[cfg(unix)]
+#[test]
+fn reads_given_as_standard_input_are_all_taken() {
+    use std::os::fd::AsRawFd;
+    let dir = folder("stdin");
+    // 200 reads of 128 bytes: more than a first look would take
+    let fastq: String = (0..200)
+        .map(|i| format!("@r{i:04}\n{}\n+\n{}\n", "A".repeat(59), "I".repeat(59)))
+        .collect();
+    std::fs::write(path(&dir, "r.fq"), &fastq).unwrap();
+    std::fs::write(path(&dir, "ref.fa"), fasta("x", &genome(500, 1))).unwrap();
+    let file = std::fs::File::open(path(&dir, "r.fq")).unwrap();
+    let from = format!("/dev/fd/{}", file.as_raw_fd());
+    let a = parse(&args(&[&path(&dir, "ref.fa"), &from])).unwrap();
+    let targets = reference(&a.reference).unwrap();
+    let (sam, _) = alignments(&a, &targets).unwrap();
+    assert_eq!(sam.records.len(), 200);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_sam_with_a_byte_order_mark_is_read() {
+    let dir = folder("bom");
+    let p = |n: &str| path(&dir, n);
+    std::fs::write(p("ref.fa"), ">ref\nACGTACGTAC\n").unwrap();
+    std::fs::write(
+        p("m.sam"),
+        "\u{feff}@SQ\tSN:ref\tLN:10\r\nr\t0\tref\t1\t60\t4M\t*\t0\t0\tACGT\t*\r\n",
+    )
+    .unwrap();
+    let code = run(&args(&["-o", &p("o.vcf"), &p("ref.fa"), &p("m.sam")]));
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(code, 0);
 }

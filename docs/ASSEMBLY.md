@@ -83,7 +83,7 @@ errors fall at random places; **real nanopore errors do not**, so this is the be
   turn (tried on a read of two turns), which is why the nanopore route has it. On the command line nothing does.
 * Circles smaller than the ordinary reads, and mixtures of near-identical molecules, were not tried.
 * A gap between joined contigs holds the bases of **one uncorrected read**, with its errors.
-* **No polishing**, no scaffolds with gaps of unknown length, no GFA of the string graph, no window in the program.
+* **No polishing here** (`helixloom polish` does it: `docs/POLISH.md`), no scaffolds with gaps of unknown length, no GFA of the string graph, no window in the program.
 * The answers of the pipeline step are cached by the step, its settings and the reads, not by the version of HelixLoom.
 
 ## Deliberate breakages

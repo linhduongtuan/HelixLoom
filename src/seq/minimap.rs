@@ -58,6 +58,9 @@ pub struct Options {
     pub cigar: bool,
     /// Overlaps between reads (`-X`): every chain is written, none is secondary, each pair once.
     pub overlaps: bool,
+    /// Cut a chain where it jumps over a stretch of the read and one of the target that have nothing to do with each other, so that
+    /// each side is a mapping of its own (reads mapped to a reference; the assemblers leave their chains whole).
+    pub split: bool,
 }
 
 impl Default for Options {
@@ -76,6 +79,7 @@ impl Default for Options {
             lookback: 50,
             cigar: false,
             overlaps: false,
+            split: false,
         }
     }
 }

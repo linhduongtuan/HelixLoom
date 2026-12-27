@@ -2,7 +2,7 @@ use super::*;
 use crate::accel::pool::Member;
 use crate::seq::likelihood::bayes::{bayes_tree_using, Settings};
 use crate::seq::likelihood::check::{parameters, simulate};
-use crate::seq::likelihood::{ml_tree_using, Kind};
+use crate::seq::likelihood::{ml_tree_using, ml_tree_with, Climb, Kind};
 use crate::seq::msa::Msa;
 use crate::seq::par::par_map;
 use crate::seq::tree::splits;
@@ -186,7 +186,8 @@ fn what_cannot_be_put_on_the_cards_is_refused_with_a_reason() {
 #[test]
 fn the_search_on_the_cards_finds_the_tree_and_the_model_that_the_processor_finds() {
     let msa = simulate(9, 700, 0.1, 29);
-    let on_cpu = ml_tree_using(&msa, |_| None).expect("a tree");
+    // the cards keep no parts of the whole tree and use the older search, so the processor's answer to compare with is the older search too
+    let on_cpu = ml_tree_with(&msa, |_| None, Climb::OneAtATime).expect("a tree");
     for pool in pools() {
         let on_cards = ml_tree_using(&msa, |sites| {
             sites.accel = Engine::new(&pool, sites)

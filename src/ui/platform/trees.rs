@@ -277,6 +277,9 @@ impl App {
         // a tree from elsewhere is not the one the Phylogeny page estimated: its record goes with it, and so do the lines that say
         // how that one was made (a caller that has such lines for this tree sets them after this)
         self.platform.phylogeny.made = None;
+        // a worker that is still at a tree would put its answer over this one
+        self.platform.phylogeny.another_tree_was_opened();
+        self.tree_win.another_tree_was_opened();
         self.tree_win.details.clear();
         self.tree_win.set_tree(Some(tree));
         self.platform.trees.reset_view();

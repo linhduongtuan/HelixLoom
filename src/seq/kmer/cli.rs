@@ -115,15 +115,18 @@ fn read_each(paths: &[&str], spec: &str) -> Result<Vec<(String, Vec<u8>)>, Strin
     for path in paths {
         let text = crate::seq::gzip::read_to_string(path)
             .map_err(|e| format!("Could not read {path}: {e}"))?;
+        // some programs put an invisible mark (a BOM) at the start of a text file
+        let text = text.trim_start_matches('\u{feff}');
         let first = text.trim_start().chars().next();
         match first {
-            Some('>') => out.extend(read_fasta(&text)),
+            Some('>') => out.extend(read_fasta(text)),
             Some('@') => out.extend(
-                parse_fastq(&text)
+                parse_fastq(text)
                     .map_err(|e| format!("{path}: {e}"))?
                     .into_iter()
                     .map(|r| (r.name, r.seq)),
             ),
+            None => return Err(format!("{path} is empty.")),
             _ => {
                 return Err(format!(
                     "{path} is neither FASTA nor FASTQ: it should begin with > or @."

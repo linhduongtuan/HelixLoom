@@ -115,3 +115,56 @@ fn nh_counts_the_lines_of_a_place() {
         .iter()
         .all(|r| r.tags.iter().any(|t| t == "NH:i:2")));
 }
+
+#[test]
+fn a_read_with_a_stretch_turned_round_gives_a_line_for_each_part_only_when_that_is_asked_for() {
+    let g = genome(20_000, 41);
+    let turned = crate::seq::dna::revcom(&g[4000..8000]);
+    let reads = [Read {
+        name: "x".into(),
+        seq: [&g[2000..4000], &turned, &g[8000..9500]].concat(),
+        qual: Vec::new(),
+    }];
+    let target = [("ref".to_string(), g)];
+    let split = Options {
+        split: true,
+        ..options()
+    };
+    let sam = map_to_sam(&target, &reads, &split).unwrap();
+    let mut lines: Vec<(usize, u16)> = sam
+        .records
+        .iter()
+        .filter(|r| r.flag & SECONDARY == 0)
+        .map(|r| ((r.pos + 50) / 100, r.flag & REVERSE))
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [(20, 0), (40, REVERSE), (80, 0)]);
+    let supplementary = |sam: &Sam| {
+        sam.records
+            .iter()
+            .filter(|r| r.flag & SUPPLEMENTARY != 0)
+            .count()
+    };
+    assert_eq!(supplementary(&sam), 2);
+    // what `variants` and `verify` ask for: whole chains
+    let whole = map_to_sam(&target, &reads, &options()).unwrap();
+    assert_eq!(supplementary(&whole), 0, "{:?}", whole.records.len());
+}
+
+#[test]
+fn replaced_bases_stay_inside_one_line_unless_the_cut_is_asked_for() {
+    let g = genome(12_000, 102);
+    let reads = [Read {
+        name: "x".into(),
+        seq: [&g[3000..5000], &genome(300, 555)[..], &g[5300..8000]].concat(),
+        qual: Vec::new(),
+    }];
+    let target = [("ref".to_string(), g)];
+    let lines = |o: &Options| map_to_sam(&target, &reads, o).unwrap().records.len();
+    assert_eq!(lines(&options()), 1);
+    let split = Options {
+        split: true,
+        ..options()
+    };
+    assert_eq!(lines(&split), 2);
+}

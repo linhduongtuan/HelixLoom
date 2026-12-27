@@ -3,7 +3,7 @@
 //! name, 4 position (from 1), 5 mapping quality, 6 CIGAR, 7 to 9 the mate (`*`, 0, 0 here: no pairs), 10 bases, 11 qualities (Phred + 33).
 //!
 //! What is here: the lines that the mapper's hits make (`Record::from_hit`, the read as it lies against the target with the ends that were not
-//! aligned as soft clips), the reading of a SAM file (`parse`), and the header. Not done: BAM and CRAM (a binary format in blocks of deflate),
+//! aligned as soft clips), the reading of a SAM file (`parse`), and the header. BAM is read by `bam`. Not done: CRAM,
 //! the mate of a pair, the `SA` tag of a split read, hard clips on output, the `MD` tag.
 
 use crate::seq::dna::revcom;
@@ -28,6 +28,19 @@ pub fn uses_read(op: char) -> bool {
 /// Does the operation use up bases of the target (`M D N = X`)?
 pub fn uses_target(op: char) -> bool {
     matches!(op, 'M' | 'D' | 'N' | '=' | 'X')
+}
+
+/// The largest position, and the longest alignment, that SAM and BAM allow (2^31 - 1). Within it a position and a length can be added.
+const LONGEST: usize = i32::MAX as usize;
+
+/// Refuses a CIGAR whose runs together are longer than that.
+pub(super) fn within_limits(cigar: &Cigar) -> Result<(), String> {
+    cigar
+        .iter()
+        .try_fold(0usize, |all, run| all.checked_add(run.1))
+        .filter(|all| *all <= LONGEST)
+        .map(|_| ())
+        .ok_or_else(|| format!("the CIGAR is longer than {LONGEST} bases"))
 }
 
 /// `*` for no CIGAR.
@@ -70,6 +83,7 @@ pub fn parse_cigar(text: &str) -> Result<Cigar, String> {
             "The CIGAR {text} is not runs of a number and an operation."
         ));
     }
+    within_limits(&out).map_err(|e| format!("The CIGAR {text} cannot be: {e}."))?;
     Ok(out)
 }
 
@@ -210,7 +224,7 @@ impl Record {
     }
 }
 
-fn parse_line(line: &str, number: usize) -> Result<Record, String> {
+pub(super) fn parse_line(line: &str, number: usize) -> Result<Record, String> {
     let f: Vec<&str> = line.split('\t').collect();
     if f.len() < 11 {
         return Err(format!(
@@ -221,7 +235,11 @@ fn parse_line(line: &str, number: usize) -> Result<Record, String> {
     let bad =
         |what: &str, value: &str| format!("Line {number} of the SAM has {value} for the {what}.");
     let flag: u16 = f[1].parse().map_err(|_| bad("flag", f[1]))?;
-    let pos: usize = f[3].parse().map_err(|_| bad("position", f[3]))?;
+    let pos: usize = f[3]
+        .parse()
+        .ok()
+        .filter(|p| *p <= LONGEST)
+        .ok_or_else(|| bad("position", f[3]))?;
     let mapq: u8 = f[4].parse().map_err(|_| bad("mapping quality", f[4]))?;
     let cigar = parse_cigar(f[5]).map_err(|e| format!("Line {number}: {e}"))?;
     let seq: Vec<u8> = if f[9] == "*" {
@@ -279,6 +297,19 @@ fn tag_value<'a>(fields: &[&'a str], tag: &str) -> Option<&'a str> {
     fields.iter().find_map(|f| f.strip_prefix(tag))
 }
 
+/// The target of an `@SQ` line; `None` for another line of the header.
+pub(super) fn target_of(line: &str, number: usize) -> Result<Option<(String, usize)>, String> {
+    let Some(rest) = line.strip_prefix("@SQ") else {
+        return Ok(None);
+    };
+    let f: Vec<&str> = rest.split('\t').collect();
+    let name = tag_value(&f, "SN:").ok_or_else(|| format!("Line {number} (@SQ) has no SN."))?;
+    let length: usize = tag_value(&f, "LN:")
+        .and_then(|l| l.parse().ok())
+        .ok_or_else(|| format!("Line {number} (@SQ) has no LN that is a number."))?;
+    Ok(Some((name.to_string(), length)))
+}
+
 /// Reads SAM text. An alignment that names a target that the `@SQ` lines (when there are any) do not hold is an error.
 pub fn parse(text: &str) -> Result<Sam, String> {
     let (mut targets, mut records) = (Vec::new(), Vec::new());
@@ -287,16 +318,8 @@ pub fn parse(text: &str) -> Result<Sam, String> {
         if line.is_empty() {
             continue;
         }
-        if let Some(rest) = line.strip_prefix('@') {
-            if rest.starts_with("SQ") {
-                let f: Vec<&str> = rest.split('\t').collect();
-                let name = tag_value(&f, "SN:")
-                    .ok_or_else(|| format!("Line {} (@SQ) has no SN.", i + 1))?;
-                let length: usize = tag_value(&f, "LN:")
-                    .and_then(|l| l.parse().ok())
-                    .ok_or_else(|| format!("Line {} (@SQ) has no LN that is a number.", i + 1))?;
-                targets.push((name.to_string(), length));
-            }
+        if line.starts_with('@') {
+            targets.extend(target_of(line, i + 1)?);
             continue;
         }
         records.push(parse_line(line, i + 1)?);

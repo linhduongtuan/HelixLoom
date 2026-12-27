@@ -8,12 +8,13 @@ use super::Workspace;
 use crate::pipeline::export::{write_folder, Plan, PrimerSpec};
 use crate::pipeline::steps::{fasta_text, Named, PrimerPair};
 use crate::pipeline::tools::Installed;
-use crate::pipeline::{self, Available, Choice, Outcome};
+use crate::pipeline::{Available, Choice, Outcome};
 use crate::provenance::{self, Asked, Provenance};
 use crate::remote::tasks::{Request, Response};
 use crate::remote::weight::Weight;
 use crate::seq::newick::NwTree;
 use crate::ui::app::{Action, App};
+use crate::ui::background;
 use crate::ui::design::{self, Look, Tone};
 use crate::ui::dialog;
 use crate::ui::fonts::FontWeight;
@@ -72,6 +73,8 @@ pub struct PipelinesPage {
     /// Run at the next frame (the example was asked for).
     pub run_requested: bool,
     job: Option<Job<Result<Outcome, String>>>,
+    /// The hold on a run that can be stopped: in a web page it runs in a worker (`ui/background.rs`). It goes with `job`.
+    running: Option<background::Running>,
     pub outcome: Option<Outcome>,
     /// Counted up whenever `outcome` is set (`set_outcome`): the session keeps the run, and tells by this that it is another one.
     shown: u64,
@@ -95,6 +98,7 @@ impl Default for PipelinesPage {
             bootstrap: false,
             run_requested: false,
             job: None,
+            running: None,
             outcome: None,
             shown: 0,
             message: String::new(),
@@ -136,8 +140,19 @@ impl PipelinesPage {
     /// Show what a run on the workstation gave, fetched from its list: what it was made from is not known here, so the
     /// record of the run that was on the page goes.
     pub fn show_fetched(&mut self, outcome: Outcome, note: String) {
+        // a worker that is still running would put its answer over this one
+        self.stop_running();
         self.set_outcome(Some(outcome));
         (self.message, self.made) = (note, None);
+    }
+
+    /// End the run that can be stopped, if one is going, and say whether one was.
+    fn stop_running(&mut self) -> bool {
+        let was = self.running.take().is_some();
+        if was {
+            (self.job, self.asked) = (None, None);
+        }
+        was
     }
 
     /// Show `outcome`, or none. Every change of the run that is shown goes through here, so that it is counted.
@@ -180,6 +195,7 @@ fn target_text(target: Option<(usize, usize)>) -> String {
 #[derive(Default)]
 struct Clicks {
     run: bool,
+    cancel: bool,
     example: bool,
     export: bool,
     open_sequence: bool,
@@ -277,6 +293,10 @@ impl App {
         let Some(polled) = page.job.as_ref().map(Job::poll) else {
             return;
         };
+        // the run is over, however it went: its worker goes with it
+        if !matches!(polled, Poll::Running) {
+            page.running = None;
+        }
         match polled {
             Poll::Running => ctx.request_repaint_after(WORKING_REDRAW),
             Poll::Done(done) => {
@@ -336,9 +356,15 @@ impl App {
         page.asked = Some((asked, page.kept()));
         let Place::There(remote) = place else {
             page.message = "Working…".into();
-            page.job = Some(Job::spawn(ctx, move || {
-                pipeline::run(&seqs, target, &settings, &choice, &available)
-            }));
+            let work = background::Work::Pipeline {
+                seqs,
+                target,
+                settings: Box::new(settings),
+                choice,
+                available,
+            };
+            let (job, running) = background::spawn(ctx, work, |answer| answer?.into_outcome());
+            (page.job, page.running) = (Some(job), running);
             return;
         };
         page.message = "Working on the workstation…".into();
@@ -473,6 +499,10 @@ impl App {
         }
         if c.open_sequence {
             out.push(Action::Go(Workspace::Sequences));
+        }
+        // not when the answer came in the frame of the click
+        if c.cancel && self.platform.pipelines.stop_running() {
+            self.platform.pipelines.message = "The run was cancelled.".into();
         }
         if c.run {
             self.platform.pipelines.run_requested = true;
@@ -624,6 +654,9 @@ fn options_panel(
 
     let state = (input.known, page.is_running());
     c.run = run_button(ui, look, input.view, RUN, state);
+    if let Some(running) = &page.running {
+        c.cancel = running.cancel_row(ui, look);
+    }
     // right under the button, where a failure (the workstation cannot be reached, say) is seen
     if !page.message.is_empty() {
         ui.label(RichText::new(&page.message).size(12.0).color(look.dim));

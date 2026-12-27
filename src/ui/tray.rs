@@ -141,6 +141,12 @@ impl App {
                 Action::Go(Workspace::Pipelines),
             ),
             (
+                self.tree_win.is_building(),
+                "tree",
+                "Phylogenetic tree",
+                Action::Tree,
+            ),
+            (
                 self.phylocnn_win.is_running(),
                 "phylocnn",
                 "PhyloCNN estimate",

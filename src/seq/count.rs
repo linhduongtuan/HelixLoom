@@ -7,7 +7,7 @@
 //!
 //! Subread is under the GPL (version 3 or later, as its R package states), and HelixLoom is MIT: **none of its source was read or copied**.
 //! This is written from the users' guide of Subread (the chapter on read summarization) and the paper. featureCounts was not run, so nothing says
-//! the numbers are the same. Not built: counting pairs as fragments, BAM, junction counts, read shifting and extension, `--maxMOp` (every
+//! the numbers are the same. Not built: counting pairs as fragments, junction counts, read shifting and extension, `--maxMOp` (every
 //! aligned block is looked at).
 
 pub mod annotation;

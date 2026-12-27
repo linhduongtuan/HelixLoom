@@ -20,6 +20,7 @@ mod engine;
 pub mod gpu;
 #[cfg(all(feature = "gpu", not(target_arch = "wasm32")))]
 mod plan;
+mod search;
 #[cfg(all(feature = "gpu", not(target_arch = "wasm32")))]
 pub mod torch;
 
@@ -466,6 +467,12 @@ impl Tree {
         let (Some(x), Some(y)) = (x, y) else {
             return false;
         };
+        self.exchange(u, v, x, y);
+        true
+    }
+
+    /// Trade the subtree at `x`, a neighbour of `u`, for the one at `y`, a neighbour of `v`; each keeps the length of its branch.
+    fn exchange(&mut self, u: usize, v: usize, x: usize, y: usize) {
         let (lx, ly) = (self.length(u, x), self.length(v, y));
         self.adj[u].retain(|e| e.0 != x);
         self.adj[x].retain(|e| e.0 != u);
@@ -475,7 +482,6 @@ impl Tree {
             self.adj[a].push((b, l));
             self.adj[b].push((a, l));
         }
-        true
     }
 
     /// Log-likelihood of the alignment, rooted at tip 0 (any root gives the same value).
@@ -899,6 +905,8 @@ pub struct MlResult {
     pub fits: Vec<Fit>,
     /// Where the likelihood was computed when it was not on the processor: the GPUs, with the share of each.
     pub accelerator: Option<String>,
+    /// How the shape of the tree was searched for, in words (which search, how many climbs, why it stopped; or why the older one was used).
+    pub search: String,
 }
 
 /// The tree code finds a tip by its name: two sequences of one name would leave one of them hanging free of the tree.
@@ -921,6 +929,44 @@ pub fn ml_tree(msa: &Msa) -> Result<MlResult, String> {
 fn ml_tree_using(
     msa: &Msa,
     accelerate: impl FnOnce(&mut Sites) -> Option<String>,
+) -> Result<MlResult, String> {
+    ml_tree_with(msa, accelerate, Climb::Stochastic)
+}
+
+/// How the shape of the tree is searched for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Climb {
+    /// The stochastic search of `search`, where the likelihood is on the processor.
+    Stochastic,
+    /// `improve_topology`: one interchange at a time. What the stochastic search falls back on, and what the tests compare it with.
+    #[cfg_attr(not(test), allow(dead_code))]
+    OneAtATime,
+}
+
+/// Looks for a better shape for `tree`, and sets its branch lengths; says in words what was done.
+fn find_shape(tree: &mut Tree, sites: &Sites, q: &Matrix, freqs: &[f64; 4], how: Climb) -> String {
+    let why_not = match how {
+        Climb::OneAtATime => Some("the older search was asked for".to_string()),
+        Climb::Stochastic if !sites.on_processor() => {
+            Some("the likelihood is on the GPUs, which keep no parts of the whole tree".to_string())
+        }
+        Climb::Stochastic => search::unsuitable(tree, sites),
+    };
+    if let Some(why) = why_not {
+        improve_topology(tree, sites, q, freqs);
+        let edges = tree.edges();
+        optimize_edges(tree, &edges, 2, sites, q, freqs);
+        return format!("nearest-neighbour hill climb, one interchange at a time ({why})");
+    }
+    let settings = search::Settings::for_size(sites.tips, sites.patterns.len());
+    search::search(tree, sites, q, freqs, &settings).report
+}
+
+/// `ml_tree_using`, with the search of the tree's shape chosen.
+fn ml_tree_with(
+    msa: &Msa,
+    accelerate: impl FnOnce(&mut Sites) -> Option<String>,
+    how: Climb,
 ) -> Result<MlResult, String> {
     if msa.rows.len() < 3 {
         return Err("A likelihood tree needs at least three sequences.".into());
@@ -952,9 +998,7 @@ fn ml_tree_using(
         .min_by(|a, b| a.0.bic.total_cmp(&b.0.bic))
         .ok_or("No model could be fitted.")?;
     let q = rate_matrix(chosen.kappa, &chosen.freqs);
-    improve_topology(&mut tree, &sites, &q, &chosen.freqs);
-    let edges = tree.edges();
-    optimize_edges(&mut tree, &edges, 2, &sites, &q, &chosen.freqs);
+    let searched = find_shape(&mut tree, &sites, &q, &chosen.freqs, how);
     let ln_l = tree.ln_likelihood(&sites, &q, &chosen.freqs);
     let free = (2 * sites.tips - 3)
         + usize::from(chosen.kind.free_kappa())
@@ -969,6 +1013,7 @@ fn ml_tree_using(
         best,
         fits,
         accelerator: sites.accelerator(placed),
+        search: searched,
     })
 }
 
@@ -981,7 +1026,7 @@ mod tests {
     use crate::seq::tree::{splits, Rng};
 
     /// A tree from its edges; an unrooted tree has one node more than it has edges.
-    fn tree_of(tips: usize, edges: &[(usize, usize, f64)]) -> Tree {
+    pub(super) fn tree_of(tips: usize, edges: &[(usize, usize, f64)]) -> Tree {
         let mut adj = vec![Vec::new(); edges.len() + 1];
         for &(a, b, l) in edges {
             adj[a].push((b, l));
@@ -990,7 +1035,7 @@ mod tests {
         Tree { adj, tips }
     }
 
-    fn jc() -> (Matrix, [f64; 4]) {
+    pub(super) fn jc() -> (Matrix, [f64; 4]) {
         (rate_matrix(1.0, &[0.25; 4]), [0.25; 4])
     }
 
@@ -1260,7 +1305,7 @@ mod tests {
 
     /// A random unrooted tree over `tips` tips (each tip added in the middle of a random branch) with random branch lengths, and an
     /// alignment of `columns` columns evolved along it under JC69, with a few gaps and ambiguity codes in it.
-    fn random_case(tips: usize, columns: usize, seed: u64) -> (Tree, Msa) {
+    pub(super) fn random_case(tips: usize, columns: usize, seed: u64) -> (Tree, Msa) {
         let mut rng = Rng::new(seed);
         let mut edges: Vec<(usize, usize, f64)> = vec![
             (0, tips, 0.05 + 0.2 * rng.unit()),
@@ -1316,13 +1361,12 @@ mod tests {
     }
 
     /// A tree whose inner nodes form a chain, the tips hung on it in order, every branch 0.1: a start that the search must change.
-    fn caterpillar(tips: usize) -> Tree {
+    pub(super) fn caterpillar(tips: usize) -> Tree {
         let mut edges = vec![(0, tips, 0.1), (1, tips, 0.1)];
         for k in 2..tips - 1 {
             edges.push((tips + k - 2, tips + k - 1, 0.1));
             edges.push((k, tips + k - 1, 0.1));
         }
-        edges.push((tips - 2, 2 * tips - 3, 0.1));
         edges.push((tips - 1, 2 * tips - 3, 0.1));
         tree_of(tips, &edges)
     }

@@ -3,14 +3,14 @@
 use super::annotation;
 use super::assign::{count, Index, Rules, Splice, Tally};
 use super::output::{summary, table, Column};
-use crate::seq::variants::sam;
+use crate::seq::variants::bam;
 
 pub const USAGE: &str = "\
 Usage: helixloom count [options] -a ANNOTATION ALIGNMENTS.sam...
 
   The number of reads on each gene (or exon, with -f), after featureCounts (Liao, Smyth and Shi, Bioinformatics 2014), written from its
-  users' guide and paper (docs/COUNT.md). ANNOTATION is GTF, GFF3 or a SAF table (GeneID Chr Start End Strand); the alignments are SAM (not
-  BAM), for example from `helixloom map -a`. Pairs are not counted as fragments yet.
+  users' guide and paper (docs/COUNT.md). ANNOTATION is GTF, GFF3 or a SAF table (GeneID Chr Start End Strand); the alignments are SAM or
+  BAM, for example from `helixloom map -a`. Pairs are not counted as fragments yet.
 
   -a FILE                 the annotation
   -o FILE                 the count table; the summary goes to FILE.summary (without -o, the table to the standard output and the summary
@@ -156,9 +156,7 @@ fn counts(a: &Args, index: &Index<'_>) -> Result<(Vec<Tally>, bool), String> {
     let mut tallies = Vec::new();
     let mut seen = false;
     for path in &a.files {
-        let text = crate::seq::gzip::read_to_string(path)
-            .map_err(|e| format!("Could not read {path}: {e}"))?;
-        let sam = sam::parse(&text).map_err(|e| format!("{path}: {e}"))?;
+        let sam = bam::load(path)?;
         seen |= sam
             .records
             .iter()

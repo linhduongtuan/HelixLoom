@@ -350,3 +350,121 @@ fn the_divergence_of_a_chain_is_small_for_an_exact_read_and_grows_with_the_error
     assert!((0.03..0.2).contains(&found[0]), "{found:?}");
     assert!((0.08..0.4).contains(&found[1]), "{found:?}");
 }
+
+/// The primary mappings of `q`, in the order of the read, as strand and the stretch of the target in hundreds.
+fn places(idx: &Index, q: &[u8], o: &Options) -> Vec<(bool, usize, usize)> {
+    let mut hits = map_read(idx, q, o, &none);
+    hits.retain(|h| h.primary);
+    hits.sort_by_key(|h| h.qstart);
+    let near = |x: usize| (x + 50) / 100;
+    hits.iter()
+        .map(|h| (h.rev, near(h.tstart), near(h.tend)))
+        .collect()
+}
+
+#[test]
+fn a_read_with_a_stretch_turned_round_has_a_mapping_for_each_of_its_three_parts() {
+    let g = genome(20_000, 31);
+    let idx = index(&g, &Options::default());
+    let q = [&g[2000..4000], &revcom(&g[4000..8000]), &g[8000..9500]].concat();
+    let split = Options {
+        split: true,
+        ..Options::default()
+    };
+    assert_eq!(
+        places(&idx, &q, &split),
+        [(false, 20, 40), (true, 40, 80), (false, 80, 95)]
+    );
+    // the same read backwards
+    assert_eq!(
+        places(&idx, &revcom(&q), &split),
+        [(true, 80, 95), (false, 40, 80), (true, 20, 40)]
+    );
+    // whole, the outer parts are one chain over the turned stretch: the two chains count as one place, and only the better is its mapping
+    let whole = places(&idx, &q, &Options::default());
+    assert_eq!(whole, [(true, 40, 80)]);
+}
+
+#[test]
+fn other_bases_in_the_place_of_some_cut_a_mapping_in_two_and_bad_bases_do_not() {
+    let g = genome(20_000, 32);
+    let idx = index(&g, &Options::default());
+    let split = Options {
+        split: true,
+        ..Options::default()
+    };
+    let other = genome(600, 33);
+    let replaced = [&g[2000..5000], &other[..], &g[5600..8000]].concat();
+    assert_eq!(
+        places(&idx, &replaced, &split),
+        [(false, 20, 50), (false, 56, 80)]
+    );
+    // one base in five wrong over 600 bases: the same place, so one mapping
+    let mut r = Rng::new(5);
+    let bad = crate::seq::minimap::sim::noisy(&g[5000..5600], 0.2, 0.0, 0.0, &mut r);
+    let noisy = [&g[2000..5000], &bad[..], &g[5600..8000]].concat();
+    assert_eq!(places(&idx, &noisy, &split), [(false, 20, 80)]);
+    assert_eq!(places(&idx, &revcom(&noisy), &split), [(true, 20, 80)]);
+    assert_eq!(
+        places(&idx, &noisy.to_ascii_lowercase(), &split),
+        [(false, 20, 80)]
+    );
+    // and so is a read with nothing wrong
+    assert_eq!(places(&idx, &g[2000..8000], &split), [(false, 20, 80)]);
+}
+
+#[test]
+fn what_two_stretches_share_is_judged_by_their_bases_not_by_how_they_are_written() {
+    let g = genome(6000, 51);
+    let part = &g[..600];
+    let rna: Vec<u8> = part
+        .iter()
+        .map(|&b| if b == b'T' { b'u' } else { b })
+        .collect();
+    assert!(!unrelated(&rna, part));
+    // so also when there is a T in every word
+    let mut often = part.to_vec();
+    often.iter_mut().step_by(5).for_each(|b| *b = b'T');
+    let rna: Vec<u8> = often
+        .iter()
+        .map(|&b| if b == b'T' { b'U' } else { b })
+        .collect();
+    assert!(!unrelated(&rna, &often));
+    // what lies next to the anchors is shared even when the rest is not
+    let middle = genome(140, 54);
+    let flanked = [&part[..30], &middle[..], &part[170..200]].concat();
+    assert!(unrelated(&flanked, &part[..200]));
+    // a run of N on either side says nothing
+    assert!(!unrelated(part, &[b'N'; 600]));
+    assert!(!unrelated(&[b'n'; 600], part));
+    // three bases in ten substituted: still one place
+    let mut r = Rng::new(31);
+    let diverged = crate::seq::minimap::sim::noisy(part, 0.3, 0.0, 0.0, &mut r);
+    assert!(!unrelated(&diverged, part));
+    // other bases, short and long: over a long stretch short words are there by chance
+    assert!(unrelated(&genome(600, 52), part));
+    assert!(unrelated(&genome(6000, 53), &g));
+}
+
+#[test]
+fn noisy_reads_are_not_cut_where_nothing_changed() {
+    let g = genome(200_000, 104);
+    let idx = index(&g, &Options::default());
+    let split = Options {
+        split: true,
+        ..Options::default()
+    };
+    let mut r = Rng::new(12);
+    let cut = (0..30)
+        .filter(|_| {
+            let at = r.below(g.len() - 20_000);
+            let part = &g[at..at + 20_000];
+            let q = crate::seq::minimap::sim::noisy(part, 0.0667, 0.0667, 0.0667, &mut r);
+            places(&idx, &q, &split).len() > 1
+        })
+        .count();
+    assert!(
+        cut <= 3,
+        "{cut} of 30 unchanged reads with one base in five wrong were cut"
+    );
+}

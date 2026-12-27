@@ -16,7 +16,7 @@ helixloom ancestral --tree tree.nwk --tree-out named.nwk --probabilities states.
 
 * **ALIGNMENT** is aligned DNA as FASTA, every row the same length. Gaps and ambiguity codes count as unknown data.
 * **Without `--tree`** the maximum-likelihood tree of the alignment is found first (the same search as the *Maximum-likelihood tree*
-  analysis: four models, chosen by BIC, then nearest-neighbour interchanges).
+  analysis: four models, chosen by BIC, then the stochastic nearest-neighbour search of `docs/TREES.md`).
 * **With `--tree`** the tree's shape is kept and its branch lengths and the model are fitted again for this alignment (all four models,
   the best by BIC). The tips must be the alignment's sequences, each once; a root of two branches is taken out first, as the likelihood
   treats trees as unrooted. A file of more than one tree is refused. The file's lengths are only where the fitting starts: the tree is

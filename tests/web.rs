@@ -166,6 +166,11 @@ fn the_page_is_packaged_with_a_manifest_its_icons_and_a_worker_that_names_every_
     }
     // the script names the program by its new name
     assert!(text(&out, &script).contains(&program));
+    // and the page says where both are, for the worker that aligns for it to load them (ui/platform/alignment/background)
+    let canvas = format!(
+        "<canvas id=\"helixloom_canvas\" data-script=\"./{script}\" data-program=\"./{program}\"></canvas>"
+    );
+    assert!(page.contains(&canvas), "{canvas} in\n{page}");
 
     // the worker keeps the page and every file the page needs, and nothing else: no packed copy, not itself
     let worker = text(&out, "sw.js");

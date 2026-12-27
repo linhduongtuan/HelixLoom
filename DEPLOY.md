@@ -270,7 +270,7 @@ than the processor below about 6 million cells and 1.2 times faster at 6.4 milli
 for every inner node of a tree, so it is limited by launching, not by arithmetic, and a CUDA card will win by more or less than
 this; nobody knows how much until `gpu-check --bench` has run on it. The likelihood search also evaluates the whole tree about 20 times
 for every branch length it adjusts; keeping the partial results (re-rooting at the branch) would cut that 10 to 20 times on the
-GPUs *and* the processor, and is the next step for speed (`docs/ROADMAP.md`). Whether CUDA needs the one-thread-at-a-time
+GPUs *and* the processor; the processor search now keeps them (`docs/TREES.md`), the GPUs do not yet, and that is the next step for speed (`docs/ROADMAP.md`). Whether CUDA needs the one-thread-at-a-time
 rule per card that Metal needed (several threads on one Metal device gave silently wrong numbers, found by the tests) has not been tried;
 the program takes turns on every card whatever the card, which costs a little overlap at most. Each GPU holds a full copy of the alignment's columns (the
 tips as 32-bit numbers, and for distances 28 bytes a column and sequence, 4 GB at most per card; a bigger one is refused and the processor does it, with a
@@ -448,6 +448,23 @@ The first run downloads the model's weights (several gigabytes) and needs a GPU 
 more (lower `CHUNK_SIZE` in the script if memory runs out). Try the script by hand on one sequence first (its top lines show
 how). The Workstation page then says "folds proteins on its GPUs", and the Structure page says that the sequence is folded
 on a GPU of the workstation.
+
+`deploy/colabfold_cuda_fold.sh` is another, for [colabfold-cuda](https://github.com/sokrypton/colabfold-cuda) (AlphaFold 2, AlphaFold 3 and ESMFold2 as native CUDA programs, no Python): it reads the FASTA file and runs
+colabfold-cuda's `cf-ef2` (the default: a fold from the sequence alone), `cf-af2` or `cf-af3`, which write the PDB file. You build colabfold-cuda yourself, on a Linux machine with an NVIDIA GPU (T4 or newer) and the CUDA toolkit,
+as its README says (`git clone`, then `bash build.sh`), and tell the script where it is, in the server's own environment:
+
+```sh
+COLABFOLD_CUDA_DIR=/opt/colabfold-cuda \
+./target/release/helixloom serve --token-file token.txt --gpus auto \
+    --fold-command "/bin/sh /opt/helixloom/colabfold_cuda_fold.sh"
+```
+
+`COLABFOLD_CUDA_MODEL` (`ef2`, `af2` or `af3`) picks the program; `COLABFOLD_CUDA_SEARCH=1` lets `cf-af2` and `cf-af3` ask the ColabFold MMseqs2 server for an alignment and templates,
+which **sends the sequence out of your network** (it is off by default, and AlphaFold's folds without an alignment are poor); `COLABFOLD_CUDA_WEIGHTS` names a folder for the weights.
+The weights are downloaded the first time a model is used and each keeps its own licence: AlphaFold 3's are for academic non-commercial use and `cf-af3` asks you to accept DeepMind's terms the
+first time you run it by hand (this script never accepts them for you), so run each model once by hand first. **This script was not run against the real programs**: there was no NVIDIA GPU where
+it was written and nothing of colabfold-cuda was downloaded; its tests use stand-ins that record what they were given (`src/remote/run/tests/colabfold.rs`). HelixLoom does not contain AlphaFold,
+its CUDA kernels or its weights: it runs colabfold-cuda as a separate program, as it runs any folding program.
 
 ## 6. If something does not work
 

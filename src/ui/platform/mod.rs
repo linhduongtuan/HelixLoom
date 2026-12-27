@@ -282,6 +282,20 @@ impl App {
     /// Go to a workspace with its example loaded, so the page shows what it does.
     pub(in crate::ui) fn load_example(&mut self, ws: Workspace) {
         self.workspace = ws;
+        // an example runs as soon as its page is free, so loaded now it would put its result over the one that is coming
+        let p = &mut self.platform;
+        let waits = match ws {
+            Workspace::Alignment if p.alignment.is_running() => Some(&mut p.alignment.message),
+            Workspace::Phylogeny if p.alignment.is_running() || p.phylogeny.is_running() => {
+                Some(&mut p.phylogeny.message)
+            }
+            Workspace::Pipelines if p.pipelines.is_running() => Some(&mut p.pipelines.message),
+            _ => None,
+        };
+        if let Some(message) = waits {
+            *message = "Try the example again when this run has finished.".into();
+            return;
+        }
         match ws {
             Workspace::Alignment => self.load_alignment_example(),
             Workspace::Phylogeny => {

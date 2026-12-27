@@ -129,6 +129,19 @@ impl Counts {
     pub fn total(&self) -> u64 {
         self.map.values().map(|&n| u64::from(n)).sum()
     }
+
+    /// Every k-mer counted (its canonical number) with how often it occurs, in no order.
+    pub fn iter(&self) -> impl Iterator<Item = (u64, u32)> + '_ {
+        self.map.iter().map(|(&kmer, &n)| (kmer, n))
+    }
+
+    /// The k-mers that `keep` says yes to, with their counts.
+    pub fn filtered(&self, keep: impl Fn(u64, u32) -> bool) -> Counts {
+        Counts {
+            k: self.k,
+            map: self.iter().filter(|&(kmer, n)| keep(kmer, n)).collect(),
+        }
+    }
 }
 
 /// The spectrum: entry `m` is how many distinct k-mers occur `m` times, for `low <= m <= high`; those that occur more often are all in

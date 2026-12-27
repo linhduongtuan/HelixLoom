@@ -211,6 +211,31 @@ fn names_that_would_break_a_fasta_line_are_made_one_line() {
     );
 }
 
+#[test]
+fn an_alignment_by_squint_travels_as_an_alignment_job_that_names_it() {
+    let request = Request::AlignSquint {
+        seqs: vec![
+            ("two\nlines".into(), b"ACGT".to_vec()),
+            ("plain".into(), b"ACGA".to_vec()),
+        ],
+    };
+    assert_eq!(request.kind(), Kind::Align);
+    let sent = request.encode();
+    // an earlier version finds an alignment job there, with an engine that it does not know
+    assert_eq!(sent.require("meta").expect("meta"), "engine=squint\n");
+    let Ok(Request::AlignSquint { seqs }) = Request::decode(Kind::Align, &sent) else {
+        panic!("a request for SQUINT");
+    };
+    assert_eq!(seqs[0], ("two lines".to_string(), b"ACGT".to_vec()));
+    // held to the limit on the number of sequences like the others
+    let many = Request::AlignSquint {
+        seqs: (0..=MAX_SEQUENCES)
+            .map(|i| (i.to_string(), b"A".to_vec()))
+            .collect(),
+    };
+    assert!(Request::decode(Kind::Align, &many.encode()).is_err());
+}
+
 /// A request to align with the progressive method and the settings the test gives it.
 fn progressive_request(options: clustal::Options) -> Request {
     Request::Align {

@@ -4,12 +4,17 @@ use crate::ui::app::App;
 use wasm_bindgen::JsCast as _;
 
 /// The canvas the app draws on, in `index.html`.
-const CANVAS_ID: &str = "helixloom_canvas";
+pub(crate) const CANVAS_ID: &str = "helixloom_canvas";
 /// The text that says "Loading…" until the app runs; it takes the place of the page's message if the app cannot start.
 const STATUS_ID: &str = "loading";
 
 /// Start the app on the page. The start is asynchronous (the graphics are set up first), so this returns at once.
 pub fn run() {
+    // the program is also loaded by the worker that aligns for the page (`ui/platform/alignment/background.rs`), where
+    // there is no page to start on
+    if web_sys::window().is_none() {
+        return;
+    }
     // what eframe says through `log` goes to the browser's console
     let _ = eframe::WebLogger::init(log::LevelFilter::Info);
     wasm_bindgen_futures::spawn_local(async {

@@ -11,6 +11,7 @@
 //! Written from the SAM and VCF specifications, the paper and the manuals of `bcftools mpileup` and `bcftools call` (the defaults that the
 //! manual gives are used where they are named: a base of quality 13, mapping quality 0, depth 250). No source of samtools or bcftools was read.
 
+pub mod bam;
 pub mod call;
 pub mod cli;
 pub mod mapped;

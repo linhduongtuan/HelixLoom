@@ -14,6 +14,11 @@ none of them are used here. Every rule, default and number that came from ApE is
   Jukes–Cantor (1969) and Kimura (1980) distances, bootstrap after Felsenstein (1985), maximum likelihood after
   Felsenstein (1981) with the JC69, K80, F81 and HKY85 models and BIC model choice, all written from the published
   formulas. No code from MEGA, IQ-TREE, MrBayes, BEAST2 or any other tree program is used.
+* **Maximum-likelihood tree search** (`src/seq/likelihood/search.rs` and `search/`): the stochastic nearest-neighbour search of IQ-TREE
+  (Nguyen, Schmidt, von Haeseler and Minh, 2015, *Mol. Biol. Evol.* 32:268-274, "IQ-TREE: a fast and effective stochastic algorithm for
+  estimating maximum-likelihood phylogenies"), written from the **paper only**: IQ-TREE is under the GNU GPL v2 and none of its source
+  was read, so none of its code is in this program. The score of an interchange from the four subtrees around it, Newton's method for a
+  branch length and the walk that sets all branch lengths are this program's own. Not compared with IQ-TREE on real data.
 * **Primer3 Pair Design** (Tools menu): the defaults, melting-temperature formula and penalty rules were read from
   primer3 (github.com/primer3-org/primer3, GPL-2.0, © Whitehead Institute / Steve Rozen, Triinu Koressaar, Maido
   Remm and others) and re-written in Rust; no primer3 code is included. The SantaLucia (1998) nearest-neighbour values
@@ -139,6 +144,65 @@ none of them are used here. Every rule, default and number that came from ApE is
   2016). Written from mashtree's README and paper and Mash's documentation; **no source of either was read** and neither was run.
 * **The package of a pipeline run** (`src/pipeline/flow/rocrate.rs`, `--crate`): follows the RO-Crate 1.3 specification and the Process
   Run Crate profile 0.6 of the RO-Crate community (researchobject.org); no code of theirs is used. SHA-256 is written from FIPS 180-4. `helixloom pipeline reproduce` (`src/pipeline/flow/reproduce.rs`) reads the same packages back.
+* **Structural variants from long reads** (`src/seq/severus/`, `helixloom severus`): after Severus (Keskus et al., *Nature Biotechnology*
+  44(2):247-257, 2026, doi 10.1038/s41587-025-02618-8; github.com/KolmogorovLab/Severus, BSD-3-Clause, Copyright (c) 2023, National
+  Institutes of Health). Its source was read for the rules and thresholds; no code was copied, and it was not run. Its licence notice is
+  at the end of this file.
+* **Merging structural variants** (`src/seq/jasmine/`, `helixloom jasmine`): after Jasmine (Kirsche et al., *Nature Methods* 20(3):408-417,
+  2023, doi 10.1038/s41592-022-01753-3; github.com/mkirsche/Jasmine, MIT, Copyright (c) 2019 Melanie Kirsche). Its Java source was read and
+  the method, the INFO keys, their descriptions and the order of the output follow it; the program is written anew in Rust, and Jasmine was
+  not run. Its licence notice is at the end of this file.
+* **Genome size from k-mers** (`src/seq/genomescope/`, `helixloom genomescope`): after GenomeScope 1.0 (Vurture et al., *Bioinformatics*
+  33:2202, 2017; github.com/schatzlab/genomescope, Apache-2.0). Its R script was read and the model, the rounds, the choice between fits
+  and the report follow it; the program is written anew in Rust, and GenomeScope was not run. Its licence notice is at the end of this file.
+* **Assembly from read overlaps** (`src/seq/miniasm/`, `helixloom miniasm`): a port of miniasm (Li, *Bioinformatics* 32(14):2103-2110,
+  2016, doi 10.1093/bioinformatics/btw152; github.com/lh3/miniasm, MIT, Copyright (c) 2015 Broad Institute). Its source was read and the
+  options, defaults, rules and output formats follow it; the program is written anew in Rust, and miniasm was not run. Its licence notice
+  is at the end of this file.
+* **Judging an assembly by k-mers** (`src/seq/merqury/`, `helixloom merqury`): a port of merqury (Rhie, Walenz, Koren and Phillippy,
+  *Genome Biology* 21:245, 2020, doi 10.1186/s13059-020-02134-9; github.com/marbl/merqury, public domain, a work of the United States
+  Government, which asks that its authors be credited). Its scripts and `MerToPhaseBlock.java` were read, and the formulas, rules and file
+  names follow them; the program is written anew in Rust, meryl is not used, and merqury was not run.
+* **Clustering long transcriptome reads** (`src/seq/isonclust/`, `helixloom isonclust`): after isONclust (Sahlin and Medvedev, *Journal of
+  Computational Biology* 27(4):472-484, 2020, doi 10.1089/cmb.2019.0299; github.com/ksahlin/isONclust, GPL-3.0). Written from notes on the
+  paper, its appendix and the README; **none of its source was read**, nor that of its Rust port, and it was not run.
+* **Exact pairwise alignment** (`src/seq/wfa/`, `helixloom wfa`): the wavefront alignment algorithm (Marco-Sola et al., *Bioinformatics*
+  37(4):456-463, 2021, doi 10.1093/bioinformatics/btaa777) and BiWFA (Marco-Sola et al., *Bioinformatics* 39(2):btad074, 2023, doi
+  10.1093/bioinformatics/btad074), after the authors' library WFA2-lib (github.com/smarco/WFA2-lib, MIT, Copyright (c) 2017 Santiago
+  Marco-Sola). Parts of its source were read; the program is written anew in Rust, and WFA2-lib was not built or run. Its licence notice is
+  at the end of this file.
+* **Judging an assembly by read coverage** (`src/seq/flagger/`, `helixloom flagger`): after HMM-Flagger (Asri, Eizenga, Hebbar, Real, Lucas,
+  Loucks, Calicchio, Diekhans, Eichler, Salama, Miga and Paten, "Evaluating genome assemblies with HMM-Flagger", bioRxiv 2026;
+  github.com/mobinasri/flagger, MIT as this project's notes say; its LICENSE file was not read). Written from five of its documents
+  (`README.md`, `docs/flagger/README.md`, `docs/hmm_test/README.md`, `docs/nbmm/README.md`, `docs/small_test/README.md`), read as text: the
+  states, the ties of the means, the options and defaults, and the shapes of the files follow them. **None of its source (C or Python) was
+  read**, nor its paper or WDL files, and it was not run; no number of its is claimed. The program is written anew in Rust, so no licence
+  notice is carried here. The tie of the variances, the fitting updates, the start and the Gaussian-only emission are this program's own
+  (`docs/FLAGGER.md`).
+* **Removing HiFi reads that still hold adapter sequence** (`src/seq/hifiadapt/`, `helixloom hifiadapt`): after HiFiAdapterFilt (Sim,
+  Corpuz, Simmonds and Geib, *BMC Genomics* 23:157, 2022, doi 10.1186/s12864-022-08375-1; github.com/sheinasim-USDA/HiFiAdapterFilt,
+  GPL-3.0; its README says public domain in the United States, and it is treated as GPL). **Only its README was read**: none of its scripts,
+  none of its adapter database, nothing of BLAST+, and not the paper itself (its title in the README's citation is all that was seen of it).
+  The README gives the kinds of input, the defaults of 44 and 97, and the four output files; everything else is this program's own, since it
+  has no BLAST: exact seeds of 11 bases and a local alignment of the adapter, the scores, the table, the stats file. The PacBio SMRTbell
+  blunt adapter is built in as the author of this code knew it, and was not checked against HiFiAdapterFilt's database or UniVec NGB00972.1.
+  HiFiAdapterFilt and BLAST were not run, and no agreement with them is claimed.
+* **Polishing a draft with the reads that overlap it** (`src/seq/polish/`, `helixloom polish`, also `helixloom racon`): after Racon (Vaser,
+  Sovic, Nagarajan and Sikic, *Genome Research* 27:737-746, 2017, doi 10.1101/gr.214270.116; github.com/lbcb-sci/racon, MIT) and the
+  partial-order graph of Lee, Grasso and Sharlow (*Bioinformatics* 18:452-464, 2002) and Lee (*Bioinformatics* 19:999-1008, 2003). Written
+  anew in Rust from Racon's README (the options, their defaults, the files and formats) and from what is known of the papers, whose text was
+  not open while it was written; **none of Racon's source was read**, no other file of its repository was opened, and Racon was not run. The
+  rules that the README leaves open are this program's own, listed in `docs/POLISH.md`.
+* **Folding with colabfold-cuda** (`deploy/colabfold_cuda_fold.sh`, `DEPLOY.md` step 5): runs colabfold-cuda (Sergey Ovchinnikov and others; github.com/sokrypton/colabfold-cuda;
+  the Beer-ware licence for its own code, and each model's weights under their authors' terms: AlphaFold 3 for academic non-commercial use, AlphaFold 2 under CC BY 4.0) as a separate
+  program through the workstation's `--fold-command`. Only its README and those of `cf-ef2` and `cf-af2` were read; **none of its code, CUDA kernels or weights is in HelixLoom**, and nothing
+  of it was downloaded or run.
+* **SQUINT** (`vendor/squint/`, `src/seq/squint/`, `helixloom squint` and *SQUINT (multiscale)* on the Alignment page): the aligner and
+  search of Sergei L. Kosakovsky Pond and others (github.com/veg/squint, MIT; the notice is below), whose preprint is *Lossless compression
+  resolves a multi-scale hierarchy of sequence homology* (bioRxiv, 2026, doi 10.64898/2026.12.11.773213). **Its source is in HelixLoom,
+  not a reimplementation**: version 0.2.2 at commit `c605371`, with the changes listed in `vendor/squint/VENDORED.md`. What the preprint
+  says of its accuracy and speed was not checked here.
+* **BAM** (`src/seq/variants/bam.rs`): written from the SAM/BAM specification (samtools.github.io/hts-specs); no code of htslib is used.
 
 Libraries (see `Cargo.toml`): `eframe` / `egui` (MIT or Apache-2.0), `png` (MIT or Apache-2.0), `flate2` (MIT or Apache-2.0), `rfd` (MIT),
 `candle-core` (Apache-2.0 or MIT).
@@ -151,3 +215,110 @@ The colour-blind-safe colours of bases and trace letters are taken from the pale
 Universal Design", jfly.uni-koeln.de/color), softened; the colours of the amino-acid groups were found by a search of ours. The
 tests simulate colour blindness with the matrices of Machado, Oliveira and Fernandes (2009, IEEE Transactions on Visualization and
 Computer Graphics 15(6), doi 10.1109/TVCG.2009.113); neither is included in the program as data beyond the colours.
+
+## Licence notices of programs that parts of HelixLoom follow closely
+
+`helixloom jasmine` follows the source of **Jasmine**:
+
+> MIT License
+>
+> Copyright (c) 2019 Melanie Kirsche
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the
+> "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+> following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+`helixloom severus` follows the source of **Severus**:
+
+> Copyright (c) 2023, National Institutes of Health
+> License: BSD-3-Clause
+>
+> All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are
+> met:
+>
+> * Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+> * Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the
+>   documentation and/or other materials provided with the distribution.
+> * Neither the name of the National Institutes of Health nor the names of its contributors may be used to endorse or promote products derived
+>   from this software without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+> LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT
+> HOLDER> BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+> PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+> LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+> SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+`helixloom genomescope` follows the source of **GenomeScope** (github.com/schatzlab/genomescope), by its authors, who license it under the
+Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). What is here is not their file: it is a rewrite in Rust, changed
+as `docs/GENOMESCOPE.md` lists. The Apache licence gives it to them and to you without warranties or conditions of any kind.
+
+`helixloom miniasm` follows the source of **miniasm**:
+
+> The MIT License
+>
+> Copyright (c) 2015 Broad Institute
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the
+> "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+> following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+`helixloom wfa` follows the source of **WFA2-lib**:
+
+> MIT License
+>
+> Copyright (c) 2017 Santiago Marco-Sola
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the
+> "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+> following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+`vendor/squint/` is the source of **SQUINT**:
+
+> MIT License
+>
+> Copyright (c) 2026 Sergei L. Kosakovsky Pond
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.

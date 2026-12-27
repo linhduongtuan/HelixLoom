@@ -922,6 +922,60 @@ fn a_workstation_that_does_not_know_the_progressive_method_is_told_from_one_that
 }
 
 #[test]
+fn squint_is_asked_for_there_and_an_earlier_version_is_told_from_one_that_has_it() {
+    let server = serving("workstation-align-squint");
+    let (mut app, ctx) = window_for(&server);
+    app.platform
+        .alignment
+        .choose_engine(crate::ui::platform::alignment::Engine::Squint);
+    app.load_example(Workspace::Alignment);
+    draw_until(&mut app, &ctx, |_| !server.shared.list().is_empty());
+    let (queued, request) = answer(&server);
+    assert_eq!(queued.label, "Alignment of 6 sequences (SQUINT)");
+    assert!(matches!(request, Request::AlignSquint { ref seqs } if seqs.len() == 6));
+    draw_until(&mut app, &ctx, |a| a.platform.alignment.result.is_some());
+    let engine = &app.platform.alignment.result.as_ref().expect("one").engine;
+    assert!(engine.starts_with(crate::seq::squint::NAME), "{engine}");
+    assert!(!app.platform.alignment.message.contains("earlier version"));
+
+    // an earlier version reads `engine=squint` as no engine it knows, and runs the built-in method
+    app.platform.alignment.result = None;
+    app.start_alignment(&ctx);
+    draw_until(&mut app, &ctx, |_| {
+        server
+            .shared
+            .list()
+            .iter()
+            .any(|j| j.status == Status::Queued)
+    });
+    let queued = server
+        .shared
+        .list()
+        .into_iter()
+        .find(|j| j.status == Status::Queued)
+        .expect("a queued job");
+    let older = Request::Align {
+        seqs: isolates(),
+        mafft: false,
+        progressive: None,
+    };
+    let response = execute(older, &Env::default()).expect("a result");
+    let folder = server.shared.job_dir(&queued.id);
+    std::fs::write(folder.join("result.bin"), response.encode().encode()).expect("a result");
+    let mut done = queued.clone();
+    done.status = Status::Done;
+    server.shared.replace_for_tests(done);
+    draw_until(&mut app, &ctx, |a| a.platform.alignment.result.is_some());
+    let said = &app.platform.alignment.message;
+    assert!(
+        said.contains("SQUINT was asked for") && said.contains("earlier version"),
+        "{said}"
+    );
+    let made = app.platform.alignment.made.as_ref().expect("the record");
+    assert!(made.1 == crate::ui::platform::alignment::Engine::BuiltIn);
+}
+
+#[test]
 fn a_tree_is_estimated_there_when_the_alignment_is_ready() {
     let server = serving("workstation-tree");
     let (mut app, ctx) = window_for(&server);

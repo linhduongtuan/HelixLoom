@@ -26,7 +26,7 @@ mod long;
 mod reads;
 pub mod routes;
 
-use super::flow::{digest, Kind, Value};
+use super::flow::{digest_file, Kind, Value};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -462,7 +462,7 @@ impl AsmStep {
     /// file is not read from the cache), and the version of the installed program.
     pub fn context(&self, name: &str) -> String {
         let side = match self.side_file(name) {
-            Ok(Some(p)) => std::fs::read(&p).map_or("unreadable".to_string(), |b| digest(&b)),
+            Ok(Some(p)) => digest_file(&p).unwrap_or_else(|_| "unreadable".to_string()),
             Ok(None) => String::new(),
             Err(_) => "missing".to_string(),
         };

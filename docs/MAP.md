@@ -25,6 +25,14 @@ the first word of its header.
    the gap on the read and the gap on the target, with the gap on either at most `-g` (10,000) and the difference at most `-r` (500), looking
    back until 50 anchors have not improved the score. Chains are taken from the best end back, each anchor in one chain; a chain has at least
    `-n` (3) anchors and `-m` (40) score.
+   **Jumps.** `helixloom map` (unless `-x ava-ont`) and the pipeline's `map` step cut a chain where it goes from one anchor to the next
+   over 200 bases or more of both the read and the target and those two stretches have fewer than 2 % of their words in common: an
+   inversion, or other bases where these were. (The words are 9 bases, 11 when the target's stretch is over 2,000; 30 bases at each end of
+   the read's stretch are not counted; a stretch that is half N or more is never cut.) Each part is then a chain of its own, which must
+   pass `-n` and `-m` (when none does, the chain stays whole), and a read that goes elsewhere partway has a mapping for each part.
+   `variants`, `verify` and the assemblers keep whole chains. (minimap2 finds such places in the base alignment, by its z-drop; this does
+   not.) The 200 bases are counted from anchor to anchor, not along the change: a change of about 190 bases may be cut, and one of a few
+   hundred may stay inside its mapping, more often in noisy reads.
 4. **Primary and secondary.** From the best score down, a chain that overlaps a primary on the read by half (`-M`) of the shorter is its
    secondary. A secondary scoring under `-p` (0.8) of its primary, or beyond `-N` (5), is left out.
 5. **Mapping quality**: the paper's `40 (1 − f2/f1) min(1, m/10) ln f1`, held between 0 and 60 (`f1` the score of the best chain, `f2` of the best
@@ -56,6 +64,9 @@ The values are minimap2's defaults as its manual page gives them (`-r` as its fi
   sequence beside it is certain; a read of two distant places has two primaries that do not overlap on the read; reads from no place map nowhere.
 * With `-c` the CIGAR consumes exactly the spans of the read and the target and its matches equal those counted by walking it along the two
   sequences.
+* The jumps: in 600 reads (1 % errors) simulated from a 60 kb genome with deletions, an inversion of 4,000 bases and an insertion, 48 of
+  the 635 parts of 200 bases or more of reads that cross a change had no primary mapping without the cut, and none with it; of the 26
+  shorter parts, 10 had none either way. Never measured on real reads.
 * The code was broken on purpose in 47 places (the strand of a minimizer, ties in a window, the gap cost, the limits of a gap and of the bandwidth, the
   score of a chain that runs into one taken before it, the overlap that makes a secondary, the quality, the PAF strand, the pair that is skipped in
   overlaps, and more): all 47 were caught, 8 of them only after tests were written for them.
@@ -66,5 +77,5 @@ The values are minimap2's defaults as its manual page gives them (`-r` as its fi
 
 The SIMD kernel and the drop-off extension of the ends; splice mode; short reads, in pairs or not (`sr`); homopolymer-compressed minimizers
 (`-H`, for PacBio CLR); the other presets (`map-hifi`, `map-pb`, `asm5`, `asm10`, `asm20`, `lr:hq`); minimizers sampled from the frequent ones
-(`-e`); the `cs`, `MD`, `AS`, `ms`, `nn` and `rl` tags; supplementary alignments (`SA`); SAM output; an index kept on disk;
+(`-e`); the `cs`, `MD`, `AS`, `ms`, `nn`, `rl` and `SA` tags; an index kept on disk;
 and any claim of the same output as minimap2.

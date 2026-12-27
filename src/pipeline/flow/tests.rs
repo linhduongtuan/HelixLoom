@@ -127,7 +127,7 @@ fn a_file_that_cannot_be_read_says_which_line_and_why() {
         .contains("no input"));
     assert!(Pipeline::parse("helixloom-pipeline 1\ninput: dna\n")
         .unwrap_err()
-        .contains("sequences, alignment, tree, trees or gfa"));
+        .contains("sequences, alignment, tree, trees, gfa or sam"));
     assert!(Pipeline::parse("").unwrap_err().contains("empty"));
 }
 
@@ -267,6 +267,18 @@ fn the_digest_is_the_same_every_time_and_tells_inputs_apart() {
     assert_eq!(digest(b"ACGT").len(), 32);
     // a fixed number, worked out apart from this code: the cache of one release is read by the next
     assert_eq!(digest(b"ACGT"), "9a90178ba8feda4e2fb0da422cf1fff0");
+}
+
+#[test]
+fn the_digest_of_a_file_read_in_pieces_is_that_of_its_bytes() {
+    let folder = Folder::new();
+    let path = folder.file("big.txt", "");
+    // more than two of the pieces it is read in
+    let bytes: Vec<u8> = (0..2_500_000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&path, &bytes).unwrap();
+    assert_eq!(digest_file(&path).unwrap(), digest(&bytes));
+    std::fs::remove_file(&path).unwrap();
+    assert!(digest_file(&path).is_err());
 }
 
 #[test]
@@ -972,8 +984,8 @@ fn the_built_in_steps_answer_as_they_did_when_the_engine_number_was_set() {
 
 const GOLDEN: [&str; 3] = [
     "051644ca0eb4f6aeeb2dbc31fa2d61e6",
-    "0e9111598a620c18e817255c4e7649c6",
-    "9cab2bcd39c5246534216dfd21069706",
+    "0de98dd0ae36ed6a1a3a80f7521f9ca5",
+    "d8d36723e73b0aa5e74cc7e07d2071e0",
 ];
 
 #[test]

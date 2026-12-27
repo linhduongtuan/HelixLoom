@@ -1000,7 +1000,8 @@ clean-room re-implementation is acceptable under each project's licence).
   the alignment's columns are resampled with replacement (default 100 times, a fixed seed so results repeat) and each
   inner branch scores the share of resampled trees that contain its split. Maximum likelihood: Felsenstein pruning for
   JC69, K80, F81 and HKY85 on unique site patterns, branch lengths and kappa by golden-section search, the model
-  chosen by BIC, then nearest-neighbour-interchange hill climbing from the neighbour-joining tree; no rate variation
+  chosen by BIC, then a stochastic nearest-neighbour search from the neighbour-joining tree (every interchange that helps in a round, perturbed
+  and climbed again: `docs/TREES.md`; it takes several times as long as the one-interchange climb it replaced); no rate variation
   between sites, no partitions, no ultrafast bootstrap. All defaults here are **estimated** (Kimura 2-parameter, 100
   replicates). The four models are fitted side by side on all CPU cores. Tests: an additive matrix is reproduced
   exactly, distance formulas match hand-computed values, the likelihood of a small tree equals an independent
@@ -1115,7 +1116,7 @@ clean-room re-implementation is acceptable under each project's licence).
   Snakemake 9.27, Nextflow 26.04): both exported workflows run to the end and write byte-identical alignment, tree and
   primer files; MAFFT's alignment of the demo sequences is the same as the built-in one; on the demo sequences IQ-TREE's
   tree and the built-in search's tree differ by one split (Robinson–Foulds 2 of 6) but have **the same likelihood under the
-  built-in models** (−1129.516), so the search is not worse; primer3 and the built-in rules pick the same pairs (same
+  built-in models** (−1129.516, found with the earlier one-interchange search; not run again with the new one), so the search was not worse; primer3 and the built-in rules pick the same pairs (same
   primers, product sizes, Tm to 0.05, penalty to 0.01) once primer3 is told to use its score-based dimer limits
   (`PRIMER_THERMODYNAMIC_OLIGO_ALIGNMENT=0`): **without that tag primer3 2.6 uses thermodynamic alignment, with other
   limits, and picks different primers than the settings in the window describe**, so the tag is always written.

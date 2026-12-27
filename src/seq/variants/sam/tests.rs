@@ -37,6 +37,18 @@ fn a_cigar_that_is_not_runs_of_a_number_and_an_operation_is_refused() {
 }
 
 #[test]
+fn lengths_and_positions_that_cannot_be_added_are_refused() {
+    // each run fits a number, and the two together do not fit the format
+    let two = format!("{0}M{0}M", i32::MAX);
+    assert!(parse_cigar(&two).unwrap_err().contains("longer than"));
+    assert!(parse_cigar(&format!("{}M", i32::MAX)).is_ok());
+    let line = |pos: usize| format!("r\t0\tt\t{pos}\t0\t4M\t*\t0\t0\tACGT\t*");
+    assert!(parse(&line(i32::MAX as usize)).is_ok());
+    let far = parse(&line(i32::MAX as usize + 1)).unwrap_err();
+    assert!(far.contains("position"), "{far}");
+}
+
+#[test]
 fn the_operations_know_which_of_the_read_and_the_target_they_use_up() {
     let read: String = "MISXN=DHP".chars().filter(|&c| uses_read(c)).collect();
     let target: String = "MISXN=DHP".chars().filter(|&c| uses_target(c)).collect();

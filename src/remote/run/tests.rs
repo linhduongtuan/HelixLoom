@@ -56,6 +56,9 @@ fn a_fold_with_no_program_configured_says_so() {
 }
 
 #[cfg(unix)]
+mod colabfold;
+
+#[cfg(unix)]
 mod fold_program {
     use super::*;
     use std::path::{Path, PathBuf};

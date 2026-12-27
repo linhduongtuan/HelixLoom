@@ -101,6 +101,11 @@ pub enum Request {
         /// both are asked for: a request that names two engines is read as the program that is not built in).
         progressive: Option<clustal::Options>,
     },
+    /// An alignment by SQUINT (`seq::squint`). It is written as an alignment job whose engine is `squint`, so that a workstation
+    /// of an earlier version still aligns (with its own method, and the answer says which).
+    AlignSquint {
+        seqs: Vec<Named>,
+    },
     Tree {
         alignment: Vec<Named>,
         analysis: Analysis,
@@ -136,7 +141,7 @@ pub enum Request {
     Domains(DomainsJob),
 }
 
-fn model_name(m: DistanceModel) -> &'static str {
+pub(crate) fn model_name(m: DistanceModel) -> &'static str {
     match m {
         DistanceModel::P => "p",
         DistanceModel::JukesCantor => "jc",
@@ -170,7 +175,7 @@ macro_rules! settings_codec {
         }
 
         /// The settings the lines give; one they leave out keeps primer3's default.
-        fn settings_parse(text: &str) -> Result<Settings, String> {
+        pub(crate) fn settings_parse(text: &str) -> Result<Settings, String> {
             let m = meta(text);
             let mut s = Settings::default();
             $(
@@ -216,7 +221,7 @@ pub(super) fn lines(items: &[(&str, String)]) -> String {
 }
 
 /// The `key=value` lines that say how to align: the engine, and for the progressive method its settings.
-fn align_meta(mafft: bool, progressive: Option<&clustal::Options>) -> String {
+pub(crate) fn align_meta(mafft: bool, progressive: Option<&clustal::Options>) -> String {
     let engine = match (mafft, progressive) {
         (true, _) => "mafft",
         (false, Some(_)) => "progressive",
@@ -243,7 +248,7 @@ fn switch(m: &HashMap<&str, &str>, key: &str, own: bool) -> bool {
 
 /// The settings of the progressive method from a message: what is not there, or is not understood, is the program's own choice, and
 /// the passes of refinement are no more than the program allows.
-fn progressive_options(m: &HashMap<&str, &str>) -> clustal::Options {
+pub(crate) fn progressive_options(m: &HashMap<&str, &str>) -> clustal::Options {
     let own = clustal::Options::default();
     clustal::Options {
         guide: m
@@ -478,7 +483,7 @@ fn tree_distances_big(alignment: &[Named], bootstrap: usize) -> bool {
 impl Request {
     pub fn kind(&self) -> Kind {
         match self {
-            Request::Align { .. } => Kind::Align,
+            Request::Align { .. } | Request::AlignSquint { .. } => Kind::Align,
             Request::Tree { .. } => Kind::Tree,
             Request::Pipeline { .. } => Kind::Pipeline,
             Request::PhyloCnn { .. } => Kind::PhyloCnn,
@@ -552,6 +557,9 @@ impl Request {
             } => Container::new()
                 .with("meta", align_meta(*mafft, progressive.as_ref()))
                 .with("sequences", fasta(seqs)),
+            Request::AlignSquint { seqs } => Container::new()
+                .with("meta", lines(&[("engine", "squint".into())]))
+                .with("sequences", fasta(seqs)),
             Request::Tree {
                 alignment,
                 analysis,
@@ -596,6 +604,9 @@ impl Request {
         let text = c.require("meta")?;
         let m = meta(text);
         match kind {
+            Kind::Align if m.get("engine") == Some(&"squint") => Ok(Request::AlignSquint {
+                seqs: within_limits(sequences(c, "sequences")?)?,
+            }),
             Kind::Align => Ok(Request::Align {
                 seqs: within_limits(sequences(c, "sequences")?)?,
                 mafft: m.get("engine") == Some(&"mafft"),
@@ -650,7 +661,7 @@ pub enum Response {
     Domains(DomainsResult),
 }
 
-fn primer_rows(p: &Primers) -> String {
+pub(crate) fn primer_rows(p: &Primers) -> String {
     p.pairs
         .iter()
         .map(|q| {
@@ -669,7 +680,7 @@ fn primer_rows(p: &Primers) -> String {
         .collect()
 }
 
-fn parse_primer_rows(text: &str) -> Result<Vec<PrimerPair>, String> {
+pub(crate) fn parse_primer_rows(text: &str) -> Result<Vec<PrimerPair>, String> {
     let bad = || "A primer pair in the message is damaged.".to_string();
     text.lines()
         .map(|l| {

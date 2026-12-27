@@ -247,3 +247,43 @@ fn a_chain_that_runs_into_one_taken_before_it_counts_only_what_it_adds() {
         );
     }
 }
+
+#[test]
+fn a_chain_cut_in_two_has_the_score_of_each_side_and_loses_a_side_too_small() {
+    let p = Params {
+        k: 15,
+        max_gap: 10_000,
+        bandwidth: 500,
+        lookback: 50,
+        min_anchors: 3,
+        min_score: 40.0,
+    };
+    let at = |x: usize, y: usize| Anchor { x, y };
+    let anchors = vec![
+        at(0, 0),
+        at(20, 20),
+        at(40, 40),
+        at(1000, 1000),
+        at(1010, 1010),
+        at(1030, 1040),
+        at(1050, 1060),
+        at(3000, 3000),
+        at(3020, 3020),
+        at(3040, 3140),
+    ];
+    let c = Chain {
+        score: 80.0,
+        anchors: anchors.clone(),
+    };
+    let parts = cut(c.clone(), &p, |a, b| b.x - a.x > 500);
+    // the last part has anchors enough and too low a score; the second overlaps itself and has a gap of ten
+    assert_eq!(parts.len(), 2, "{parts:?}");
+    assert_eq!(parts[0].anchors, anchors[..3]);
+    assert_eq!(parts[0].score, 45.0);
+    assert_eq!(parts[1].anchors, anchors[3..7]);
+    assert_eq!(parts[1].score, 15.0 + 10.0 + 15.0 - gap_cost(10, 15) + 15.0);
+    // every part too small: the chain stays whole
+    assert_eq!(cut(c.clone(), &p, |_, _| true), std::slice::from_ref(&c));
+    // nothing to cut: the chain as it was
+    assert_eq!(cut(c.clone(), &p, |_, _| false), [c]);
+}

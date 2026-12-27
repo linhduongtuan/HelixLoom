@@ -32,7 +32,7 @@ use web_time::Instant;
 /// The version of the file format; a file made by a later one is refused.
 pub const VERSION: u32 = 1;
 /// Raised when a step would answer differently for the same input: it makes every cached answer of the earlier kind unused.
-const ENGINE: u32 = 1;
+const ENGINE: u32 = 2;
 
 // --- what flows ---------------------------------------------------------------------------------------------------------------
 
@@ -381,7 +381,7 @@ impl Step {
                 return match SeqStep::parse(other, params)? {
                     Some(step) => Ok(Step::Seq(step)),
                     None => Err(format!(
-                        "there is no step called {other} (the steps are align, tree, species, gfa-inspect, trim, filter, assemble, hybrid, flye, concatemer, circularize, rotate, medaka, qc, filtlong, map, variants, verify, verify-assembly and gapclose)"
+                        "there is no step called {other} (the steps are align, tree, species, gfa-inspect, trim, filter, assemble, hybrid, flye, concatemer, circularize, rotate, medaka, qc, filtlong, map, variants, verify, verify-assembly, gapclose, trim-alignment and severus)"
                     )),
                 };
             }
@@ -475,7 +475,7 @@ impl Pipeline {
             } else if let Some(rest) = line.strip_prefix("input:") {
                 let word = rest.trim();
                 input = Some(Kind::parse(word).ok_or(at(format!(
-                    "unknown input kind {word} (expected reads, sequences, alignment, tree, trees or gfa)"
+                    "unknown input kind {word} (expected reads, sequences, alignment, tree, trees, gfa or sam)"
                 )))?);
             } else if let Some(rest) = line.strip_prefix("step") {
                 let mut words = rest.split_whitespace();
@@ -495,7 +495,7 @@ impl Pipeline {
         let p = Pipeline {
             name,
             input: input.ok_or(
-                "The pipeline file says no input: (reads, sequences, alignment, tree, trees or gfa).",
+                "The pipeline file says no input: (reads, sequences, alignment, tree, trees, gfa or sam).",
             )?,
             steps,
         };
@@ -597,13 +597,39 @@ impl Pipeline {
 /// Two 64-bit FNV-1a sums of `bytes`, in hexadecimal: enough to tell two inputs apart, with no other crate and the same
 /// answer on every machine and in every release (unlike the standard library's hashers).
 pub fn digest(bytes: &[u8]) -> String {
-    let (mut a, mut b) = (0xcbf2_9ce4_8422_2325u64, 0x8422_2325_cbf2_9ce4u64);
+    hex(summed(SUMS, bytes))
+}
+
+/// `digest` of what a file holds, read in pieces: a side file may be a whole alignment file.
+pub fn digest_file(path: &std::path::Path) -> std::io::Result<String> {
+    use std::io::BufRead;
+    let mut file = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(path)?);
+    let mut sums = SUMS;
+    loop {
+        let piece = file.fill_buf()?;
+        if piece.is_empty() {
+            return Ok(hex(sums));
+        }
+        sums = summed(sums, piece);
+        let n = piece.len();
+        file.consume(n);
+    }
+}
+
+/// Where the two sums start.
+const SUMS: (u64, u64) = (0xcbf2_9ce4_8422_2325, 0x8422_2325_cbf2_9ce4);
+
+fn summed((mut a, mut b): (u64, u64), bytes: &[u8]) -> (u64, u64) {
     for &byte in bytes {
         a = (a ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         b = (b ^ u64::from(byte))
             .wrapping_mul(0x0100_0000_01b3)
             .rotate_left(5);
     }
+    (a, b)
+}
+
+fn hex((a, b): (u64, u64)) -> String {
     format!("{a:016x}{b:016x}")
 }
 
