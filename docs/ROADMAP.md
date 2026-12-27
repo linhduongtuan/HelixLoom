@@ -673,7 +673,7 @@ which needs the original's test data or its program: a download that waits for a
    Medaka; the 30 bp overlap and 95 % identity rules are in its README), and of the multiplex-MinION protocol (the paper's method), as pipeline
    files that call the external programs where they are installed and, as stages 2 to 6 are built, the built-in ones.
 
-**Not planned**: basecalling, Canu, Flye, Medaka, Pilon (Racon is built: 2.27), SPAdes' own error correction and scaffolding, and anything that needs the
+**Not planned**: basecalling, Canu, Flye, Medaka, Pilon (Racon is built: 2.27, and short-read polishing after Polypolish: 2.30), SPAdes' own error correction and scaffolding, and anything that needs the
 GPL source. **Stage 1 (gffread) has not been run against `gffread`**: its examples folder is small, and fetching it needs a yes.
 
 ### 2.8 Tree drawing and editing after FigTree and TreeGraph 2, and primers from an alignment (asked on 20 November 2026)
@@ -835,7 +835,7 @@ so it is rebuilt from its paper (Xu et al., *GigaScience* 2020, 9:giaa094) and i
    corrector; the README's option names and output files; a pipeline step. The rules that neither the paper nor the README give (what makes a
    candidate, a fill that shortens a gap, `--max_nread`, `--g_check`) are the program's own. **Never run on real data or compared with
    TGS-GapCloser.**
-2. **Not planned until asked**: correction with short reads (Pilon) or Racon, and large genomes (all reads are held in memory). Racon-style polishing was asked for later and is built (2.27).
+2. **Not planned until asked**: correction with short reads (Pilon) or Racon, and large genomes (all reads are held in memory). Racon-style polishing was asked for later and is built (2.27), and so is short-read polishing after Polypolish (2.30).
 
 ### 2.14 Assembly statistics and editing, after gfastats (asked on 5 December 2026)
 
@@ -1033,6 +1033,14 @@ SQUINT (https://github.com/veg/squint, Sergei L. Kosakovsky Pond and others) is 
 1. **Built, 14 December 2026** (`docs/SQUINT.md`, `src/seq/squint.rs`, `src/seq/squint/`): *SQUINT (multiscale)* on the Alignment page and as a workstation job, DNA or protein, the rows holding exactly the letters that came in, each group with nothing in common in columns of its own; `helixloom squint` with upstream's commands behind a check that no output is an input; the `.hdb` SQLite archive only with `--features squint-hdb`. **Upstream's codon mode, its own choice for coding DNA, leaves out stops, bases around frameshifts and trailing bases: the page does not use it, and the command line warns.**
 2. **Reviewed the same day by two second readers, who found six things, all dealt with:** more than about 6,000 alike sequences overflowed the stack and ended the program (now on a deep stack, with a test that aborts without it); memory and the size of the answer were unbounded (now limited); a manifest's archives and, on Unix, a hard link of an input could be written over; a false warning for NEXUS names with blanks; the list of changes to the vendored source was short of one.
 3. **Not done:** a comparison with MAFFT or MUSCLE, the preprint's benchmarks, real data; a pipeline step (`align` in a pipeline is still the built-in aligner or MAFFT); progress of a long run (in the web version SQUINT runs in a Web Worker since 16 December, so the page goes on and *Cancel* ends the run; on the desktop there is no cancel); the web app with it was tried in one browser on a Mac (16 December), no other browser or a phone; search, index, fingerprint and ancestors tried only by upstream's tests.
+
+### 2.30 Polishing with short reads aligned to every place, after Polypolish; TGS-GapCloser looked at again (27 December 2026)
+
+Polypolish (https://github.com/rrwick/Polypolish) and TGS-GapCloser (https://github.com/BGI-Qingdao/TGS-GapCloser) are both under the GPL (version 3) and HelixLoom is MIT, so **no source of either was read, cloned or downloaded**; the work follows Polypolish's wiki and first paper (its second paper could not be opened) and TGS-GapCloser's README and paper.
+
+1. **TGS-GapCloser was already built (2.13, `helixloom gapclose`, `docs/GAPCLOSE.md`)**, with its own corrector. What its README has and this does not: the short-read polishing of the filled gaps (`--ngs` with Pilon), `--racon`, `--ne`, `--thread` and `--minmap_arg`. Pilon is not planned; its job for short reads is done by the new command, applied to the closed scaffolds.
+2. **`helixloom polypolish` (`run`, `map`, `filter`, `polish`): built, 27 December 2026** (`docs/POLYPOLISH.md`, `src/seq/polypolish/`): short reads aligned to every place of a draft (the program's own seed-and-vote aligner extended to all places, `polypolish map`), the insert-size filter that tags the alignments a mate rules out (`ZP:Z:fail`), the pileup of end-to-end alignments (whole votes, depth shared among a read's places), and the decision with `-i -v -m -d --careful` and the `--debug` table. **Run on made-up genomes only: a 2,100-base draft with a 300-base repeat twice and one error in each of a unique stretch and the second copy of the repeat came out equal to the truth through `run` and through the four commands apart; the rows of the wiki's example come out the same through the decision.** Never run on real reads, never compared with Polypolish or `bwa mem -a`.
+3. **Not done:** a comparison with Polypolish; real reads; the changes of version 0.6 (paper 2 unread); polishing inside `gapclose` (a change that is an insertion or a deletion would move the coordinates of its details file); large genomes (memory is the size of the alignments); a pipeline step; a window; a workstation job.
 
 ### 2.4 Trust
 * ★ **A benchmark page (M).** For every analysis, say how it was checked and how accurate it is (the golden tests already

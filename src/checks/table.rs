@@ -1990,6 +1990,22 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         group: ALIGNMENT,
+        analysis: "Polishing a draft assembly with short reads aligned to every place (after Polypolish)",
+        standard: Standard::Known,
+        against: "Twenty rows of the debug table of Polypolish's wiki (depth, votes, the two thresholds and what is done, as the wiki shows them) through the decision; and a made-up genome of random bases whose truth is known: 2,100 bases with a 300-base repeat twice, 420 pairs of reads of 100 bases from both strands (40 times), the draft with one error in a unique stretch and one in the middle of the second copy of the repeat, polished by `run` with this program's own all-places aligner and by `map`, `filter` and `polish` apart.",
+        result: "All twenty rows give the thresholds, status and base of the wiki. The draft comes out equal to the truth in both ways, two bases changed; the filter adds only a `ZP:Z:fail` tag to lines of reads that have several places; a read in a repeat has a line for each copy; an error in one copy of a repeat is put right by reads of the other.",
+        limits: "Polypolish was not run (only its wiki and first paper were read; its second paper could not be opened), so nothing says the bases equal Polypolish's: the rounding of the thresholds (ties to even), trimming at the right end only, the order of the statuses, how mates are found and the percentile method are this program's reading of an example. Made-up reads without errors, one genome of 2,100 bases; no real reads, no draft from a real assembler, no alignments from `bwa mem -a`; the aligner's accuracy against BWA's, the speed and the memory of a genome of megabases were not measured; --careful and --max_errors follow the wiki alone.",
+        tests: &[
+            ("src/seq/polypolish/tests/decide.rs", "the_rows_of_the_published_example_come_out_the_same"),
+            ("src/seq/polypolish/tests/command.rs", "run_puts_right_two_errors_one_of_them_in_a_repeat"),
+            ("src/seq/polypolish/tests/command.rs", "map_filter_and_polish_apart_give_the_same_and_the_filter_only_adds_a_tag"),
+            ("src/seq/polypolish/tests/pileup.rs", "a_repeat_with_an_error_in_one_copy_is_put_right_by_reads_of_the_other"),
+            ("src/seq/polypolish/tests/map.rs", "a_read_of_a_repeat_has_a_line_for_each_copy_and_only_the_first_has_the_bases"),
+            ("src/seq/polypolish/tests/filter.rs", "the_usual_range_is_from_the_nearest_rank_percentiles_of_the_pairs_with_one_alignment_each"),
+        ],
+    },
+    Check {
+        group: ALIGNMENT,
         analysis: "Correcting reads with the reads that overlap them (polish -f)",
         standard: Standard::Known,
         against: "A made-up 3,000-base genome, 60 reads of 1,000 to 1,500 bases from both strands at 10 % errors (each wholly inside the genome, so the ends are thinly covered), overlapped against themselves by this program's mapper with the ava-ont preset (1,580 overlaps, 60 of them of a read with itself); each read's truth is the piece of the genome it was taken from.",

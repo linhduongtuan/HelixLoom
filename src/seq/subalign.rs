@@ -176,22 +176,27 @@ fn record(index: &Index, read: &Read, found: Option<Placed>) -> Record {
     }
 }
 
-/// Each read aligned to the reference, in the order of the reads: one record each, unmapped where no place gets the votes.
-pub fn align_reads(targets: &[Named], reads: &[Read], o: &Options) -> Result<Sam, String> {
-    let rules = o.rules()?;
-    // a base is a letter: anything else (a space, a digit) would be written as it is into a SAM line and counted as a base
+/// A base is a letter: anything else (a space, a digit) would be written as it is into a SAM line and counted as a base.
+pub(crate) fn check_letters(targets: &[Named], reads: &[Read]) -> Result<(), String> {
     let odd = |seq: &[u8]| seq.iter().any(|b| !b.is_ascii_alphabetic());
     if let Some((name, _)) = targets.iter().find(|t| odd(&t.1)) {
         return Err(format!(
             "The reference sequence '{name}' has a character that is not a letter (a space or a digit, perhaps)."
         ));
     }
-    if let Some(read) = reads.iter().find(|r| odd(&r.seq)) {
-        return Err(format!(
+    match reads.iter().find(|r| odd(&r.seq)) {
+        Some(read) => Err(format!(
             "The read '{}' has a character that is not a letter (a space or a digit, perhaps).",
             read.name
-        ));
+        )),
+        None => Ok(()),
     }
+}
+
+/// Each read aligned to the reference, in the order of the reads: one record each, unmapped where no place gets the votes.
+pub fn align_reads(targets: &[Named], reads: &[Read], o: &Options) -> Result<Sam, String> {
+    let rules = o.rules()?;
+    check_letters(targets, reads)?;
     let index = Index::build(targets.to_vec(), o.most_repeats)?;
     let records = par_map(reads, |read| {
         record(&index, read, best(&index, read, &rules))

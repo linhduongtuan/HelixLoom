@@ -106,5 +106,8 @@ not corrected.
   happens at a gap that is a repeat, which is what gaps usually are. A read that bridges a repeat copy elsewhere can fill the wrong bases.
 * The mapper does not extend an alignment past its last anchor, so the join of a read with a scaftig can be a few bases off where the read's
   errors are near the end of the flank.
-* No short reads and no polishing; no output of the reads that were used; large genomes were not tried (the paper's subject): all reads are
+* No short-read polishing inside this command (TGS-GapCloser's `--ngs` with Pilon, `--racon`, `--ne`). The closed scaffolds can be polished
+  after, with the long reads by `helixloom polish` or with short reads by `helixloom polypolish run closed.fasta -1 R1 -2 R2`
+  (`docs/POLYPOLISH.md`); that polishes the whole scaffolds and not only the filled gaps, and a change that is an insertion or a deletion moves the
+  coordinates of the details file, which are not corrected. No output of the reads that were used; large genomes were not tried (the paper's subject): all reads are
   held in memory.

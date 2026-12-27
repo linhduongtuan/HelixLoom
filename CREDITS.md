@@ -193,6 +193,12 @@ none of them are used here. Every rule, default and number that came from ApE is
   anew in Rust from Racon's README (the options, their defaults, the files and formats) and from what is known of the papers, whose text was
   not open while it was written; **none of Racon's source was read**, no other file of its repository was opened, and Racon was not run. The
   rules that the README leaves open are this program's own, listed in `docs/POLISH.md`.
+* **Polishing a draft with short reads aligned to every place** (`src/seq/polypolish/`, `helixloom polypolish`): after Polypolish (Wick and Holt,
+  *PLoS Computational Biology* 18(3):e1009802, 2022, doi 10.1371/journal.pcbi.1009802; github.com/rrwick/Polypolish, **GPL-3.0**; HelixLoom is MIT).
+  Written anew in Rust from Polypolish's wiki (the options, the filter, the example of its debug table) and from its first paper; **none of
+  Polypolish's source was read or copied**, nothing of it was cloned or downloaded, and it was not run. Its second paper (Bouras and others,
+  2024) could not be opened. The rules that the wiki leaves open are this program's own, listed in `docs/POLYPOLISH.md`. The all-places aligner
+  is the program's own seed-and-vote aligner (`src/seq/subalign/`, after Subread), not BWA.
 * **Folding with colabfold-cuda** (`deploy/colabfold_cuda_fold.sh`, `DEPLOY.md` step 5): runs colabfold-cuda (Sergey Ovchinnikov and others; github.com/sokrypton/colabfold-cuda;
   the Beer-ware licence for its own code, and each model's weights under their authors' terms: AlphaFold 3 for academic non-commercial use, AlphaFold 2 under CC BY 4.0) as a separate
   program through the workstation's `--fold-command`. Only its README and those of `cf-ef2` and `cf-af2` were read; **none of its code, CUDA kernels or weights is in HelixLoom**, and nothing

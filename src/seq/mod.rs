@@ -62,6 +62,7 @@ pub mod pdb;
 pub mod peak;
 pub mod phylocnn;
 pub mod polish;
+pub mod polypolish;
 pub mod primer3;
 pub mod primers;
 pub mod probe;

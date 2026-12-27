@@ -224,7 +224,7 @@ impl Record {
     }
 }
 
-pub(super) fn parse_line(line: &str, number: usize) -> Result<Record, String> {
+pub(crate) fn parse_line(line: &str, number: usize) -> Result<Record, String> {
     let f: Vec<&str> = line.split('\t').collect();
     if f.len() < 11 {
         return Err(format!(
