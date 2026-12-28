@@ -6,10 +6,12 @@ bases of a read that goes across it. It is plan 2.13 of `docs/ROADMAP.md`.
 ```
 helixloom gapclose --scaff scaffolds.fa --reads ont.fastq --output closed
 helixloom gapclose --scaff scaffolds.fa --reads hifi_1.fastq --reads hifi_2.fastq --tgstype pb --correct --output closed
+helixloom gapclose --scaff scaffolds.fa --reads ont.fastq --ngs_1 short_1.fastq.gz --ngs_2 short_2.fastq.gz --output closed
 ```
 
 It writes `closed.scaff_seq` (FASTA, the scaffolds after the gaps are filled, in the order and with the names of the input) and
-`closed.gap_fill_details`, and a line of counts to the standard error. The details file has, under a `>name` line for each scaffold, one line
+`closed.gap_fill_details`, and a line of counts to the standard error (with `--ngs`, also a line about the polishing, and a warning if the
+short reads look wrong). The details file has, under a `>name` line for each scaffold, one line
 for each of its segments, positions from 1 on the **output** sequence:
 
 ```
@@ -19,7 +21,7 @@ for each of its segments, positions from 1 on the **output** sequence:
 ```
 
 and `N` for a gap that was left. The scaffolds are FASTA, the reads FASTA or FASTQ, each packed with gzip or not, and **both are held in memory**. In a
-pipeline file it is the step `gapclose` (`docs/PIPELINES.md`).
+pipeline file it is the step `gapclose` (`docs/PIPELINES.md`), which **has no short-read option**: `--ngs` is on the command line only.
 
 ## Where it comes from, and the licence
 
@@ -70,13 +72,50 @@ its accuracy or speed is claimed.
 | `--g_check` | refuse a candidate that shortens the gap | off |
 | `--correct` | correct the candidates of a gap with each other first | off |
 | `--flank N`, `--min_gap N`, `--qs_a X`, `--qs_b X` | the flank, the shortest run of `N` that is a gap, the weights of the score | 2000, 1, 1, 6 |
+| `--ngs FILE` | short reads in no pair (FASTA or FASTQ, packed or not) that polish the filled bases afterwards; give it again for more files | none |
+| `--ngs_1 FILE`, `--ngs_2 FILE` | short reads in pairs: the first and the second reads (both are needed); the insert size is then checked | none |
+| `--p_round N` | the most rounds of polishing with the short reads; a round that changes nothing ends them | 3 |
 
-### How it differs from the program it follows
+## Polishing the filled bases with short reads (`--ngs`)
+
+The long reads' errors stay in what they fill. With `--ngs` (or `--ngs_1` and `--ngs_2`) the gaps are closed as above and **then** the short reads
+polish the filled bases, by this program's own `helixloom polypolish` (`docs/POLYPOLISH.md`): the reads are aligned to every place of the
+closed scaffolds, the pairs are filtered by insert size, and a base is changed only where the reads leave no doubt (Polypolish's defaults:
+`-d 5 -m 10 -i 0.2 -v 0.5`, not options here).
+
+* **Only a change inside a filled stretch is made.** The scaftigs are the input's and stay what it had, even where the short reads vote for
+  another base; a gap that was left stays `N`. The whole scaffolds are still the reference the reads are aligned to, so that a read that
+  spans the join of a fill with its scaftig votes on both sides of it, and a read of a repeat elsewhere is not forced into a fill.
+* **The details file stays true.** A change that is an insertion or a deletion moves every base after it, so each segment of
+  `gap_fill_details` is moved by the changes before it; the `S` rows keep the positions they had in the input, only their positions in the
+  output move. A filled stretch whose bases are all deleted is no longer listed, as a fill of no base is not.
+* **Rounds.** A round is one pass of the polisher over the scaffolds as the last round left them, and a round that changes nothing ends the
+  rounds. `--p_round` is the README's name for the number of Pilon iterations (its default there is 3, and so it is here). More than one
+  round matters where the long reads are noisy or the short reads few (the table below); the likely reason, not tested apart, is that a read
+  that differs in more than 10 bases (`-m`) from the unpolished fill votes only once the first round has put some of them right.
+* The line told at the end counts the changes: `Polished with short reads in N rounds: M changes to the filled bases (…)`; a base that two
+  rounds change counts twice. Two things are added when they hold: a warning when fewer than half the reads of the first file have a mate in
+  the second, and the line that says that **no insert size could be measured** (then the filter takes no alignment away). With no gap filled
+  it says that the short reads were not used.
+* **Files.** `--ngs` may be given again for more files of reads in no pair; two files of mates given that way (`--ngs R1.fq --ngs R2.fq`) are
+  fine although their reads are named alike, since the names of reads in no pair are not used. `--ngs_1` and `--ngs_2` are given once each: a
+  repeat is refused. Short reads are read before the gaps are closed, so a file that cannot be read is told before any work.
+* **If the short reads cannot be used** (for example, no read of the first file has a mate in the second, or a read has a character that is not
+  a letter), that is found only after the gaps are closed. The closed scaffolds are then **written without polishing** and the command ends with
+  an error that says so, so that the long work is not lost.
+* **Memory** is about 30 bytes for each base of the scaffolds (the votes), besides the reads and their alignments, which are held whole.
+
+## How it differs from the program it follows
 
 * **Correction is off unless asked** (`--correct`). TGS-GapCloser corrects by default (with Racon or Pilon, which are installed programs) and has
-  `--ne` to turn that off; `--ne`, `--racon` and `--pilon` are **not options here** and are refused.
-* The aligner is this program's, not minimap2, and no short reads are used to correct.
-* `--thread` is not an option: all the cores are used.
+  `--ne` to turn that off; `--ne`, `--racon`, `--pilon`, `--java`, `--samtools`, `--pilon_mem` and `--r_round` name programs that are not called
+  here: they are **not options** and are refused, with a message that says what to use.
+* **Short reads polish after the fill, not before it.** The README says that with short reads it "polishes raw TGS reads by calling Pilon"
+  (and does not say whether the whole scaffolds or only the filled gaps are polished). Here `--ngs` polishes the **filled bases** after the
+  gaps are closed, with this program's polypolish (above). So the candidates are scored on the long reads as they are, and it is the fill
+  that is polished. The README's `--ngs` takes one file; here it is reads in no pair, and a pair is `--ngs_1` and `--ngs_2`.
+* The aligner is this program's, not minimap2.
+* `--thread` is not an option: all the cores are used. `--minmap_arg` and `--chunk` are not options.
 
 ## What was measured
 
@@ -100,14 +139,33 @@ The lowest single gap was 0.90 without correction at about 9 % errors and 0.85 a
 the read that filled it**: do not take the bases for finished sequence; polish after. At 5× many gaps have fewer than five candidates and are
 not corrected.
 
+**`--ngs`, measured on 28 December 2026** with a test that stays in the repository (`cargo test ngs_sweep -- --ignored --nocapture`, ignored
+in the usual run). One made-up genome of 15,800 random bases cut into scaftigs of 4,000, 5,000 and 4,500 with two gaps of 800 and 1,500 bases
+written as 100 `N`; 60 long reads of 9 to 12 kb on both strands (no `--correct`); short reads in pairs of 100 bases from fragments of 300,
+**without errors**. The mean identity of the two filled stretches to the truth:
+
+| Errors in the long reads | Short reads | Before | 1 round | 2 rounds | 3 rounds |
+|---|---|---|---|---|---|
+| about 3 % | 15× | 0.970 | 0.999 | 0.999 (the second changed nothing) | 0.999 |
+| | 60× | 0.970 | 0.999 | 0.999 (the second changed nothing) | 0.999 |
+| about 6 % | 15× | 0.941 | 0.984 | 0.995 | 0.999 |
+| | 60× | 0.941 | 0.995 | 0.999 | 0.999 |
+| about 9 % | 15× | 0.918 | 0.960 | 0.981 | 0.994 |
+| | 60× | 0.918 | 0.980 | 0.998 | 0.998 |
+
+The scaffold's length changed by −2 to +12 bases in these runs (the insertions and deletions of the fills put right), and the test of the
+details file checks that every segment still lies where it says. One genome and one seed for each cell, not an average; the short reads
+had no errors, which real ones have; and random sequence has no repeats, which gaps usually are.
+
 ## Not done, and not known
 
 * **Never run on real scaffolds or reads, and never compared with TGS-GapCloser.** Random sequences have no repeats: nothing above says what
   happens at a gap that is a repeat, which is what gaps usually are. A read that bridges a repeat copy elsewhere can fill the wrong bases.
 * The mapper does not extend an alignment past its last anchor, so the join of a read with a scaftig can be a few bases off where the read's
   errors are near the end of the flank.
-* No short-read polishing inside this command (TGS-GapCloser's `--ngs` with Pilon, `--racon`, `--ne`). The closed scaffolds can be polished
-  after, with the long reads by `helixloom polish` or with short reads by `helixloom polypolish run closed.fasta -1 R1 -2 R2`
-  (`docs/POLYPOLISH.md`); that polishes the whole scaffolds and not only the filled gaps, and a change that is an insertion or a deletion moves the
-  coordinates of the details file, which are not corrected. No output of the reads that were used; large genomes were not tried (the paper's subject): all reads are
-  held in memory.
+* **`--ngs` was never run on real reads, and never compared with TGS-GapCloser's Pilon step.** It rests on the polypolish port, which has
+  the same limits (`docs/POLYPOLISH.md`): the paper's second part was not read, and the aligner's accuracy and speed were not measured.
+  A stretch where the long reads and the short reads differ in more than 10 bases of a read's 100 (`-m`) gets little or no polish in a round.
+* No Racon polishing with the long reads inside this command (`--racon`, `--r_round`); `helixloom polish` does that on the closed scaffolds. No
+  output of the reads that were used; large genomes were not tried (the paper's subject): all reads are held in memory, and with `--ngs` so is
+  a vote for each base of the scaffolds.

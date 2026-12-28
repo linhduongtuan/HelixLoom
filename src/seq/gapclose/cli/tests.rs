@@ -289,6 +289,9 @@ fn the_help_names_every_option() {
         "--flank",
         "--min_gap",
         "--qs_a",
+        "--ngs FILE",
+        "--ngs_1 FILE --ngs_2 FILE",
+        "--p_round",
         "-h, --help",
     ] {
         assert!(
@@ -313,6 +316,235 @@ fn a_most_of_reads_below_minus_one_is_refused() {
     .err()
     .unwrap_or_default();
     assert!(err.contains("-1 (no limit)"), "{err}");
+}
+
+fn base(extra: &[&str]) -> Vec<String> {
+    let mut a = args(&["--scaff", "s", "--reads", "r", "--output", "o"]);
+    a.extend(args(extra));
+    a
+}
+
+#[test]
+fn short_reads_are_given_alone_or_in_pairs_and_the_rounds_are_counted() {
+    let none = parse(&base(&[])).unwrap();
+    assert_eq!(none.ngs, NgsFiles::default());
+    let alone = parse(&base(&["--ngs", "a.fq", "--ngs=b.fq", "--p_round", "2"])).unwrap();
+    assert_eq!(alone.ngs.unpaired, ["a.fq", "b.fq"]);
+    assert_eq!(alone.ngs.rounds, Some(2));
+    let paired = parse(&base(&["--ngs_2", "y.fq", "--ngs_1", "x.fq"])).unwrap();
+    assert_eq!(
+        (paired.ngs.first.as_deref(), paired.ngs.second.as_deref()),
+        (Some("x.fq"), Some("y.fq"))
+    );
+}
+
+#[test]
+fn short_reads_that_do_not_fit_are_refused() {
+    let refused = |extra: &[&str], needle: &str| {
+        let err = parse(&base(extra)).err().unwrap_or_default();
+        assert!(err.contains(needle), "{extra:?}: {err}");
+    };
+    refused(&["--ngs_1", "x.fq"], "go together");
+    refused(&["--ngs_2", "y.fq"], "go together");
+    // a second file of mates would replace the first without a word
+    refused(
+        &["--ngs_1", "x.fq", "--ngs_1", "z.fq", "--ngs_2", "y.fq"],
+        "--ngs_1 is given once",
+    );
+    refused(
+        &["--ngs_1", "x.fq", "--ngs_2", "y.fq", "--ngs_2", "z.fq"],
+        "--ngs_2 is given once",
+    );
+    refused(&["--p_round", "2"], "for polishing with short reads");
+    refused(&["--ngs", "a.fq", "--p_round", "0"], "at least 1");
+    refused(&["--ngs", "a.fq", "--p_round", "many"], "needs a number");
+    // what TGS-GapCloser's command line adds for the programs it calls
+    for flag in [
+        "--pilon",
+        "--java",
+        "--samtools",
+        "--racon",
+        "--pilon_mem",
+        "--r_round",
+        "--ne",
+    ] {
+        refused(&["--ngs", "a.fq", flag, "x"], "none is called here");
+    }
+}
+
+/// FASTQ text of reads.
+fn fastq(reads: &[crate::seq::variants::reads::Read]) -> String {
+    reads
+        .iter()
+        .map(|r| {
+            format!(
+                "@{}\n{}\n+\n{}\n",
+                r.name,
+                String::from_utf8_lossy(&r.seq),
+                "I".repeat(r.seq.len())
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn short_reads_polish_what_the_long_reads_filled_and_it_is_told() {
+    use crate::seq::gapclose::tests::{identity, pairs};
+    let dir = folder("ngs");
+    let truth = genome(9000, 33);
+    let scaffold = [&truth[..4000], &[b'N'; 100][..], &truth[4800..]].concat();
+    std::fs::write(
+        dir.join("s.fa"),
+        format!(">scaf1\n{}\n", String::from_utf8_lossy(&scaffold)),
+    )
+    .unwrap();
+    let mut r = Rng::new(34);
+    let long: String = (0..40)
+        .map(|i| {
+            let start = r.below(9000 - 6000 + 1);
+            let seq = sim_read(&truth, start, 6000, i % 2 == 0, 0.01, &mut r);
+            format!(
+                "@l{i}\n{}\n+\n{}\n",
+                String::from_utf8_lossy(&seq),
+                "I".repeat(seq.len())
+            )
+        })
+        .collect();
+    let short = pairs(&truth, 60, 35);
+    for (name, text) in [
+        ("l.fq", long),
+        ("s1.fq", fastq(&short.first)),
+        ("s2.fq", fastq(&short.second)),
+    ] {
+        std::fs::write(dir.join(name), text).unwrap();
+    }
+    let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let run = |extra: &[&str], out: &str| {
+        let mut a = args(&[
+            "--scaff",
+            &at("s.fa"),
+            "--reads",
+            &at("l.fq"),
+            "--output",
+            &at(out),
+        ]);
+        a.extend(args(extra));
+        run_inner(&a).unwrap()
+    };
+    // the fill of the output: the bases of the stretch that the details call F
+    let fill = |out: &str| {
+        let details = std::fs::read_to_string(at(&format!("{out}.gap_fill_details"))).unwrap();
+        let line: Vec<&str> = details
+            .lines()
+            .find(|l| l.ends_with("\tF"))
+            .unwrap()
+            .split('\t')
+            .collect();
+        let (from, to): (usize, usize) = (line[0].parse().unwrap(), line[1].parse().unwrap());
+        let text = std::fs::read_to_string(at(&format!("{out}.scaff_seq"))).unwrap();
+        let rows = crate::pipeline::steps::read_fasta(&text);
+        (rows[0].1[from - 1..to].to_vec(), details, rows[0].1.len())
+    };
+    let plain = run(&[], "plain");
+    assert!(!plain.contains("Polished"), "{plain}");
+    let told = run(
+        &["--ngs_1", &at("s1.fq"), "--ngs_2", &at("s2.fq")],
+        "polished",
+    );
+    assert!(told.contains("Polished with short reads in"), "{told}");
+    let (before, _, _) = fill("plain");
+    let (after, details, length) = fill("polished");
+    let (was, is) = (
+        identity(&before, &truth[4000..4800]),
+        identity(&after, &truth[4000..4800]),
+    );
+    assert!(was < 0.99 && is > was && is >= 0.995, "{was} then {is}");
+    // the details still end where the scaffold does
+    let last = details
+        .lines()
+        .last()
+        .unwrap()
+        .split('\t')
+        .nth(1)
+        .unwrap()
+        .to_string();
+    assert_eq!(last, length.to_string(), "{details}");
+    // the two files of a run named alike and given as reads in no pair (`--ngs` twice) are no trouble either
+    let alike = |reads: &[crate::seq::variants::reads::Read]| {
+        let renamed: Vec<_> = reads
+            .iter()
+            .map(|r| crate::seq::variants::reads::Read {
+                name: r.name.trim_end_matches("/1").trim_end_matches("/2").into(),
+                ..r.clone()
+            })
+            .collect();
+        fastq(&renamed)
+    };
+    std::fs::write(dir.join("a1.fq"), alike(&short.first)).unwrap();
+    std::fs::write(dir.join("a2.fq"), alike(&short.second)).unwrap();
+    let told = run(&["--ngs", &at("a1.fq"), "--ngs", &at("a2.fq")], "alone");
+    assert!(told.contains("Polished with short reads in"), "{told}");
+    // short reads that cannot be used (no read of the first file has a mate in the second) are found after the gaps are closed: what the
+    // long reads did is then written without polishing, and the error says so
+    let strangers: Vec<_> = short
+        .second
+        .iter()
+        .enumerate()
+        .map(|(i, r)| crate::seq::variants::reads::Read {
+            name: format!("stranger{i}"),
+            ..r.clone()
+        })
+        .collect();
+    std::fs::write(dir.join("x2.fq"), fastq(&strangers)).unwrap();
+    let e = run_inner(&args(&[
+        "--scaff",
+        &at("s.fa"),
+        "--reads",
+        &at("l.fq"),
+        "--output",
+        &at("failed"),
+        "--ngs_1",
+        &at("s1.fq"),
+        "--ngs_2",
+        &at("x2.fq"),
+    ]))
+    .unwrap_err();
+    assert!(
+        e.contains("written without polishing") && e.contains("No pair of reads"),
+        "{e}"
+    );
+    for ext in ["scaff_seq", "gap_fill_details"] {
+        assert_eq!(
+            std::fs::read_to_string(at(&format!("failed.{ext}"))).unwrap(),
+            std::fs::read_to_string(at(&format!("plain.{ext}"))).unwrap(),
+            "{ext}"
+        );
+    }
+}
+
+#[test]
+fn a_file_of_short_reads_that_cannot_be_read_is_told_before_any_work_and_nothing_is_written() {
+    let dir = folder("ngs-missing");
+    std::fs::write(dir.join("s.fa"), ">a\nACGTNNNNACGT\n").unwrap();
+    std::fs::write(dir.join("r.fq"), "@r\nACGT\n+\nIIII\n").unwrap();
+    let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    // the long reads cannot be read either: it is the short reads that are told, so they were looked at first
+    let e = run_inner(&args(&[
+        "--scaff",
+        &at("s.fa"),
+        "--reads",
+        &at("nowhere-long.fq"),
+        "--output",
+        &at("out"),
+        "--ngs",
+        &at("nowhere.fq"),
+    ]))
+    .unwrap_err();
+    assert!(
+        e.contains("Could not read") && e.contains("nowhere.fq"),
+        "{e}"
+    );
+    assert!(!dir.join("out.scaff_seq").exists());
 }
 
 #[test]

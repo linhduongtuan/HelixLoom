@@ -19,11 +19,12 @@ pub mod cli;
 pub mod decide;
 pub mod filter;
 pub mod map;
+pub mod pair;
 pub mod pileup;
 #[cfg(test)]
 mod tests;
 
-pub use pileup::{apply, Pileup, Report};
+pub use pileup::{apply, Change, Pileup, Report};
 
 /// The thresholds of the polisher (the options of `polypolish polish`, with its defaults).
 #[derive(Clone, Debug, PartialEq)]

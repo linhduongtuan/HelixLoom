@@ -506,9 +506,21 @@ pub const CHECKS: &[Check] = &[
         analysis: "Closing the gaps of scaffolds with long reads (after TGS-GapCloser)",
         standard: Standard::Known,
         against: "Sequences of random bases with runs of N put in them and reads cut from the truth on either strand, with and without errors; the paper's score worked out by hand; the limits on the reads that bridge, the stricter rule for a shorter fill, overlapping scaftigs and runs at the ends of a scaffold, each on its own.",
-        result: "With reads without errors the scaffold comes back as the genome it was cut from. In a sweep on 5 December 2026 (not in the suite) all 20 gaps of 500 to 1,500 bases were closed at 5, 10 and 20 times depth; without correction the filled bases were about 97, 92 and 87 % identical to the truth with about 3, 9 and 15 % errors in the reads.",
-        limits: "Never run on real data and never compared with TGS-GapCloser (GPL: only its paper and README were read; which alignments make a candidate, the rule for a fill that shortens a gap, --max_nread and --g_check are this program's own). Random sequences have no repeats, and gaps are mostly repeats: nothing here says what happens at one. No polishing; correction is off unless asked.",
+        result: "With reads without errors the scaffold comes back as the genome it was cut from. In a sweep on 5 December 2026 (not in the suite) all 20 gaps of 500 to 1,500 bases were closed at 5, 10 and 20 times depth; without correction the filled bases were about 97, 92 and 87 % identical to the truth with about 3, 9 and 15 % errors in the reads. With short reads (--ngs, measured on 28 December 2026 by an ignored test in the repository) the filled bases of 97, 94 and 92 % identity came to 99.9, 99.9 and 99.4 to 99.8 % after up to three rounds (error-free pairs at 15 to 60 times depth; the details file stays true when the changes are insertions and deletions).",
+        limits: "Never run on real data and never compared with TGS-GapCloser (GPL: only its paper and README were read; which alignments make a candidate, the rule for a fill that shortens a gap, --max_nread and --g_check are this program's own). Random sequences have no repeats, and gaps are mostly repeats: nothing here says what happens at one. Correction is off unless asked. --ngs polishes the filled bases after the fill with this program's polypolish, not the raw reads with Pilon as the README says; the short reads of the measurement had no errors, and it was one genome and one seed for each case.",
         tests: &[
+            (
+                "src/seq/gapclose/ngs/tests.rs",
+                "short_reads_make_the_filled_bases_better_and_leave_everything_else",
+            ),
+            (
+                "src/seq/gapclose/ngs/tests.rs",
+                "a_base_of_a_scaftig_is_not_changed_though_the_short_reads_vote_for_it",
+            ),
+            (
+                "src/seq/gapclose/ngs/tests.rs",
+                "the_edges_move_by_the_changes_before_them",
+            ),
             (
                 "src/seq/gapclose/tests.rs",
                 "reads_without_errors_give_back_the_genome_whatever_the_n_say",

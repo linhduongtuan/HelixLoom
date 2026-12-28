@@ -1,8 +1,12 @@
 //! `helixloom gapclose`: close the gaps of scaffolds with long reads.
 
-use super::{close_gaps, Options, ReadType, Summary};
+use super::ngs::{self, ShortReads};
+use super::{close_gaps, Closed, Options, ReadType, Summary};
 use crate::pipeline::steps::read_fasta;
 use crate::seq::variants::reads;
+
+/// Rounds of polishing with short reads unless `--p_round` says otherwise (the README's own default for Pilon is 3; see `docs/GAPCLOSE.md`).
+const ROUNDS: usize = 3;
 
 pub const USAGE: &str = "\
 Usage: helixloom gapclose --scaff SCAFFOLDS.fa --reads LONGREADS.fastq --output PREFIX [options]
@@ -28,7 +32,13 @@ Usage: helixloom gapclose --scaff SCAFFOLDS.fa --reads LONGREADS.fastq --output 
   --flank N           the length of the end of a scaftig that the reads are aligned to (default 2000)
   --min_gap N         the fewest N in a run that make a gap (default 1)
   --qs_a X --qs_b X   the weights of length and of identity in the score (default 1 and 6)
+  --ngs FILE          short reads (FASTA or FASTQ) that polish the filled bases after the gaps are closed, with this program's own
+                      polypolish (docs/POLYPOLISH.md); reads in no pair, give it again for more files. Only filled bases change
+  --ngs_1 FILE --ngs_2 FILE   short reads in pairs: the first and the second reads (both are needed); the insert size is checked
+  --p_round N         the most rounds of polishing with the short reads (default 3; a round that changes nothing ends them)
   -h, --help          this text
+
+  TGS-GapCloser's --pilon, --java, --samtools, --racon, --pilon_mem, --r_round and --ne name programs that are not used here: they are refused.
 ";
 
 struct Args {
@@ -36,6 +46,22 @@ struct Args {
     reads: Vec<String>,
     output: String,
     options: Options,
+    ngs: NgsFiles,
+}
+
+/// The files of short reads, and the rounds of polishing.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct NgsFiles {
+    unpaired: Vec<String>,
+    first: Option<String>,
+    second: Option<String>,
+    rounds: Option<usize>,
+}
+
+impl NgsFiles {
+    fn any(&self) -> bool {
+        !self.unpaired.is_empty() || self.first.is_some()
+    }
 }
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
@@ -51,6 +77,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut set: Vec<(String, String)> = Vec::new();
     let mut g_check = false;
     let mut correct = false;
+    let mut ngs = NgsFiles::default();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let (flag, mut inline) = match arg.split_once('=') {
@@ -83,6 +110,33 @@ fn parse(args: &[String]) -> Result<Args, String> {
             }
             "--g_check" => g_check = true,
             "--correct" => correct = true,
+            "--ngs" => ngs.unpaired.push(value()?),
+            "--ngs_1" | "--ngs_2" => {
+                let slot = if flag == "--ngs_1" {
+                    &mut ngs.first
+                } else {
+                    &mut ngs.second
+                };
+                if slot.is_some() {
+                    return Err(format!(
+                        "{flag} is given once: a pair of files is one --ngs_1 and one --ngs_2 (more reads in no pair go with --ngs, which can be repeated)."
+                    ));
+                }
+                *slot = Some(value()?);
+            }
+            "--p_round" => {
+                let n: usize = number(flag, &value()?)?;
+                if n == 0 {
+                    return Err("--p_round must be at least 1.".into());
+                }
+                ngs.rounds = Some(n);
+            }
+            "--pilon" | "--java" | "--samtools" | "--racon" | "--pilon_mem" | "--r_round"
+            | "--ne" => {
+                return Err(format!(
+                    "{flag} is an option of TGS-GapCloser for a program it calls (Pilon, Racon, Java, samtools): none is called here. Short reads are given with --ngs, or --ngs_1 and --ngs_2, and polish with this program's own polypolish; the candidates are corrected with each other only with --correct."
+                ))
+            }
             other => {
                 return Err(format!(
                     "{other} is not an option (`helixloom gapclose --help`)."
@@ -94,6 +148,14 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let output = output.ok_or("Name the prefix of the files to write with --output.")?;
     if files.is_empty() {
         return Err("Name the long reads with --reads.".into());
+    }
+    if ngs.first.is_some() != ngs.second.is_some() {
+        return Err(
+            "--ngs_1 and --ngs_2 go together: the first and the second reads of the pairs.".into(),
+        );
+    }
+    if ngs.rounds.is_some() && !ngs.any() {
+        return Err("--p_round is for polishing with short reads: give them with --ngs, or --ngs_1 and --ngs_2.".into());
     }
     let mut o = Options::for_type(read_type);
     o.g_check = g_check;
@@ -124,7 +186,25 @@ fn parse(args: &[String]) -> Result<Args, String> {
         reads: files,
         output,
         options: o,
+        ngs,
     })
+}
+
+/// The short reads of the files given, loaded before the long work begins so that a file that cannot be read is told at once; `None`
+/// when there are none.
+fn short_reads(f: &NgsFiles) -> Result<Option<ShortReads>, String> {
+    if !f.any() {
+        return Ok(None);
+    }
+    let mut short = ShortReads::default();
+    if let (Some(first), Some(second)) = (&f.first, &f.second) {
+        short.first = reads::load_files(&[first])?;
+        short.second = reads::load_files(&[second])?;
+    }
+    if !f.unpaired.is_empty() {
+        short.unpaired = reads::load_files(&f.unpaired)?;
+    }
+    Ok(Some(short))
 }
 
 fn fasta(rows: &[(String, Vec<u8>)]) -> String {
@@ -153,8 +233,22 @@ pub fn tell(s: &Summary) -> String {
     .filter(|d| d.0 > 0)
     .map(|d| format!("{} ({})", d.0, d.1))
     .collect();
+    let polished = s.polished.map_or_else(String::new, |p| {
+        if p.rounds == 0 {
+            return "No gap was filled, so the short reads were not used.\n".into();
+        }
+        format!(
+            "Polished with short reads in {} round{}: {} changes to the filled bases ({} substitutions, {} insertions, {} deletions).\n",
+            p.rounds,
+            if p.rounds == 1 { "" } else { "s" },
+            p.changed(),
+            p.substitutions,
+            p.insertions,
+            p.deletions
+        )
+    });
     format!(
-        "{} scaffolds, {} gaps with a scaftig on each side: {} closed ({} bases put in for {} N){}.\n",
+        "{} scaffolds, {} gaps with a scaftig on each side: {} closed ({} bases put in for {} N){}.\n{polished}",
         s.scaffolds,
         s.gaps,
         s.closed,
@@ -179,17 +273,38 @@ fn run_inner(args: &[String]) -> Result<String, String> {
             a.scaff
         ));
     }
+    let short = short_reads(&a.ngs)?;
     let long = reads::load_files(&a.reads)?;
-    let closed = close_gaps(&scaffolds, &long, &a.options)?;
+    let mut closed = close_gaps(&scaffolds, &long, &a.options)?;
+    let mut notes = String::new();
+    if let Some(short) = short {
+        match ngs::polish(closed.clone(), &short, a.ngs.rounds.unwrap_or(ROUNDS)) {
+            Ok((polished, said)) => {
+                closed = polished;
+                notes = said.iter().map(|l| format!("{l}\n")).collect();
+            }
+            // the long work is done and is the main product: keep it, and say what did not happen
+            Err(why) => {
+                write_closed(&a.output, &closed)?;
+                return Err(format!(
+                    "The gaps are closed and written without polishing, because the short reads could not be used: {why}"
+                ));
+            }
+        }
+    }
+    write_closed(&a.output, &closed)?;
+    Ok(tell(&closed.summary) + &notes)
+}
+
+fn write_closed(output: &str, closed: &Closed) -> Result<(), String> {
     let (seq_path, details_path) = (
-        format!("{}.scaff_seq", a.output),
-        format!("{}.gap_fill_details", a.output),
+        format!("{output}.scaff_seq"),
+        format!("{output}.gap_fill_details"),
     );
     std::fs::write(&seq_path, fasta(&closed.scaffolds))
         .map_err(|e| format!("Could not write {seq_path}: {e}"))?;
     std::fs::write(&details_path, &closed.details)
-        .map_err(|e| format!("Could not write {details_path}: {e}"))?;
-    Ok(tell(&closed.summary))
+        .map_err(|e| format!("Could not write {details_path}: {e}"))
 }
 
 pub fn run(args: &[String]) -> i32 {

@@ -5,12 +5,17 @@ use crate::seq::minimap::sim::{genome, read as sim_read, Rng};
 
 /// A genome that is cut into scaftigs with the bases of each gap taken out (and, in the scaffold, N put in their place: as many as
 /// `declared` says, which need not be as many as were taken).
-struct World {
-    truth: Vec<u8>,
-    scaffold: Vec<u8>,
+pub(super) struct World {
+    pub(super) truth: Vec<u8>,
+    pub(super) scaffold: Vec<u8>,
 }
 
-fn world(seed: u32, scaftigs: &[usize], truth_gaps: &[usize], declared: &[usize]) -> World {
+pub(super) fn world(
+    seed: u32,
+    scaftigs: &[usize],
+    truth_gaps: &[usize],
+    declared: &[usize],
+) -> World {
     let total: usize = scaftigs.iter().sum::<usize>() + truth_gaps.iter().sum::<usize>();
     let truth = genome(total, seed);
     let (mut scaffold, mut at) = (Vec::new(), 0);
@@ -25,11 +30,11 @@ fn world(seed: u32, scaftigs: &[usize], truth_gaps: &[usize], declared: &[usize]
     World { truth, scaffold }
 }
 
-fn named(seq: &[u8]) -> Vec<(String, Vec<u8>)> {
+pub(super) fn named(seq: &[u8]) -> Vec<(String, Vec<u8>)> {
     vec![("scaf1".to_string(), seq.to_vec())]
 }
 
-fn read(name: &str, seq: &[u8]) -> Read {
+pub(super) fn read(name: &str, seq: &[u8]) -> Read {
     Read {
         name: name.into(),
         seq: seq.to_vec(),
@@ -38,7 +43,7 @@ fn read(name: &str, seq: &[u8]) -> Read {
 }
 
 /// `n` reads of `min..=max` bases from random places of the truth, each strand with the chance `reverse`, with `rate` of each kind of error.
-fn long_reads(
+pub(super) fn long_reads(
     truth: &[u8],
     n: usize,
     min: usize,
@@ -62,13 +67,36 @@ fn long_reads(
 }
 
 /// The identity of `a` to `b` by a whole alignment.
-fn identity(a: &[u8], b: &[u8]) -> f64 {
+pub(super) fn identity(a: &[u8], b: &[u8]) -> f64 {
     let al = align(a, b, &Scoring::default(), false).unwrap();
     al.matches as f64 / al.columns as f64
 }
 
-fn close(w: &World, reads: &[Read], o: &Options) -> Closed {
+pub(super) fn close(w: &World, reads: &[Read], o: &Options) -> Closed {
     close_gaps(&named(&w.scaffold), reads, o).unwrap()
+}
+
+/// `coverage`-fold pairs of short reads of 100 bases from fragments of 300 of `truth` (half of them the other way round), without errors.
+pub(super) fn pairs(truth: &[u8], coverage: usize, seed: u32) -> ngs::ShortReads {
+    let mut rng = Rng::new(seed);
+    let (mut first, mut second) = (Vec::new(), Vec::new());
+    for i in 0..coverage * truth.len() / 200 {
+        let start = rng.below(truth.len() - 300 + 1);
+        let fragment = &truth[start..start + 300];
+        let (head, tail) = (fragment[..100].to_vec(), revcom(&fragment[200..]));
+        let (a, b) = if rng.below(2) == 0 {
+            (head, tail)
+        } else {
+            (tail, head)
+        };
+        first.push(read(&format!("f{i}/1"), &a));
+        second.push(read(&format!("f{i}/2"), &b));
+    }
+    ngs::ShortReads {
+        first,
+        second,
+        unpaired: Vec::new(),
+    }
 }
 
 #[test]

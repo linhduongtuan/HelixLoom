@@ -93,4 +93,4 @@ adding only a tag; and each rule above has a test.
 * Memory: the SAM files, and with `run` the reads and their alignments, are held whole; a large genome at high depth was not tried.
 * Speed, and the quality of this program's aligner against `bwa mem`'s, were not measured.
 * A pipeline step and a window (`polypolish` is a command only); the BAM format.
-* Short-read polishing inside `helixloom gapclose` (TGS-GapCloser's `--ngs`): run `polypolish run` on the closed scaffolds (`docs/GAPCLOSE.md`).
+* `helixloom gapclose --ngs` uses this polisher on the filled bases only (`docs/GAPCLOSE.md`); on the whole scaffolds, run `polypolish run`.

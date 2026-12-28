@@ -19,6 +19,7 @@ pub mod candidates;
 pub mod cli;
 pub mod fill;
 pub mod gaps;
+pub mod ngs;
 
 use crate::seq::correct;
 use crate::seq::minimap::{map_read, Index, Named, Options as MapOptions};
@@ -139,14 +140,35 @@ pub struct Summary {
     /// The bases put in, and the N taken out, over the gaps that were closed.
     pub filled: usize,
     pub removed_n: usize,
+    /// What short reads did to the filled bases afterwards (`--ngs`); `None` without them.
+    pub polished: Option<ngs::Polished>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Closed {
     pub scaffolds: Vec<Named>,
+    /// The stretches of each scaffold: what the details file says, as numbers.
+    pub segments: Vec<Vec<Segment>>,
     /// The README's `gap_fill_details`: for each scaffold its segments, `S` (from the input), `N` (a gap left) and `F` (filled from reads).
     pub details: String,
     pub summary: Summary,
+}
+
+impl Closed {
+    /// The scaffolds with their segments, and the details file written from them.
+    fn new(scaffolds: Vec<Named>, segments: Vec<Vec<Segment>>, summary: Summary) -> Closed {
+        let details = scaffolds
+            .iter()
+            .zip(&segments)
+            .map(|((name, _), parts)| details_of(name, parts))
+            .collect();
+        Closed {
+            scaffolds,
+            segments,
+            details,
+            summary,
+        }
+    }
 }
 
 /// The reads are taken in groups of this many, so that only the best candidates of each gap are kept.
@@ -218,45 +240,91 @@ fn polished(
         .collect()
 }
 
-/// A scaffold put together again: the scaftigs, each with the end cut that its gap's fill asks, and the gaps filled or left.
-fn assemble(
-    name: &str,
-    seq: &[u8],
-    layout: &[Part],
-    fill_of: &dyn Fn(usize) -> Option<Fill>,
-) -> (Vec<u8>, String) {
-    let mut out: Vec<u8> = Vec::new();
+/// What a stretch of a closed scaffold is, as the details file says it (`S`, `N` or `F`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Bases of the input, at the places `Segment::input` says.
+    Input,
+    /// A gap that was left: the input's `N`.
+    Gap,
+    /// Bases filled from the reads.
+    Filled,
+}
+
+/// A stretch of a closed scaffold: from the base `from` to before the base `to` (from 0, of the output).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Segment {
+    pub from: usize,
+    pub to: usize,
+    pub kind: Kind,
+    /// Of an `Input` stretch, the bases it had in the input (from 0, to before).
+    pub input: Option<(usize, usize)>,
+}
+
+/// The README's `gap_fill_details` of one scaffold: the positions are from 1.
+fn details_of(name: &str, segments: &[Segment]) -> String {
     let mut lines = format!(">{name}\n");
-    let mut line = |out_from: usize, out_to: usize, kind: &str, input: Option<(usize, usize)>| {
-        let _ = write!(lines, "{}\t{}\t{kind}", out_from + 1, out_to);
-        if let Some((a, b)) = input {
+    for s in segments {
+        let letter = match s.kind {
+            Kind::Input => 'S',
+            Kind::Gap => 'N',
+            Kind::Filled => 'F',
+        };
+        let _ = write!(lines, "{}\t{}\t{letter}", s.from + 1, s.to);
+        if let Some((a, b)) = s.input {
             let _ = write!(lines, "\t{}\t{}", a + 1, b);
         }
         lines.push('\n');
-    };
+    }
+    lines
+}
+
+/// A scaffold put together again: the scaftigs, each with the end cut that its gap's fill asks, and the gaps filled or left.
+fn assemble(
+    seq: &[u8],
+    layout: &[Part],
+    fill_of: &dyn Fn(usize) -> Option<Fill>,
+) -> (Vec<u8>, Vec<Segment>) {
+    let mut out: Vec<u8> = Vec::new();
+    let mut segments = Vec::new();
     for (i, part) in layout.iter().enumerate() {
         let start = out.len();
         match *part {
             Part::Seq { from, to } => {
                 let cut = fill_of(i + 1).map_or(0, |f| f.overlap);
                 out.extend_from_slice(&seq[from..to - cut]);
-                line(start, out.len(), "S", Some((from, to - cut)));
+                segments.push(Segment {
+                    from: start,
+                    to: out.len(),
+                    kind: Kind::Input,
+                    input: Some((from, to - cut)),
+                });
             }
             Part::Gap { from, to } => match fill_of(i) {
                 Some(f) => {
                     out.extend_from_slice(&f.bases);
                     if !f.bases.is_empty() {
-                        line(start, out.len(), "F", None);
+                        segments.push(Segment {
+                            from: start,
+                            to: out.len(),
+                            kind: Kind::Filled,
+                            input: None,
+                        });
                     }
                 }
                 None => {
                     out.extend_from_slice(&seq[from..to]);
-                    line(start, out.len(), "N", None);
+                    segments.push(Segment {
+                        from: start,
+                        to: out.len(),
+                        kind: Kind::Gap,
+                        input: None,
+                    });
                 }
             },
         }
     }
-    (out, lines)
+    (out, segments)
 }
 
 /// The scaffolds with the gaps that the reads bridge closed.
@@ -331,16 +399,16 @@ pub fn close_gaps(scaffolds: &[Named], reads: &[Read], o: &Options) -> Result<Cl
         ..Summary::default()
     };
     let mut out = Vec::new();
-    let mut details = String::new();
+    let mut segments = Vec::new();
     for (s, (name, seq)) in scaffolds.iter().enumerate() {
         let fill_of = |i: usize| {
             gap_at
                 .get(&(s, i))
                 .and_then(|&g| results[g].as_ref().ok().cloned())
         };
-        let (bases, lines) = assemble(name, seq, &layouts[s], &fill_of);
+        let (bases, parts) = assemble(seq, &layouts[s], &fill_of);
         out.push((name.clone(), bases));
-        details.push_str(&lines);
+        segments.push(parts);
     }
     for (g, result) in results.iter().enumerate() {
         match result {
@@ -355,11 +423,7 @@ pub fn close_gaps(scaffolds: &[Named], reads: &[Read], o: &Options) -> Result<Cl
             Err(Why::Rejected) => summary.rejected += 1,
         }
     }
-    Ok(Closed {
-        scaffolds: out,
-        details,
-        summary,
-    })
+    Ok(Closed::new(out, segments, summary))
 }
 
 #[cfg(test)]

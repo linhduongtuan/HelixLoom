@@ -3,8 +3,9 @@
 //! The SAM files are read whole into memory, as are the reads of `run` and their alignments.
 // ponytail: memory is about the size of the alignments; stream the files, or write them out and read them back, if a run outgrows it.
 
-use super::filter::{judge, Hit, Line, Options as FilterOptions, Orientation, Report as Judging};
+use super::filter::{Options as FilterOptions, Orientation};
 use super::map::all_places;
+use super::pair::{add_pair, judge_records, said_filter};
 use super::pileup::FAIL_TAG;
 use super::{apply, Pileup, Rules};
 use crate::pipeline::steps::read_fasta;
@@ -12,8 +13,7 @@ use crate::seq::gfastats::cli::{can_be_put, put, same_file};
 use crate::seq::gzip;
 use crate::seq::minimap::Named;
 use crate::seq::variants::reads::load_files;
-use crate::seq::variants::sam::{self, parse_line, uses_target, Record, Sam, REVERSE, UNMAPPED};
-use std::collections::HashMap;
+use crate::seq::variants::sam::{self, parse_line, Record, Sam, UNMAPPED};
 use std::io::Write as _;
 
 pub const USAGE: &str = "\
@@ -327,85 +327,6 @@ fn contigs_of(draft: &[Named]) -> Vec<Named> {
         .collect()
 }
 
-/// Where an alignment lies, with the numbers of the targets taken from `ids` in the order they come.
-fn hit_of(r: &Record, ids: &mut HashMap<String, u32>) -> Option<Hit> {
-    if r.flag & UNMAPPED != 0 {
-        return None;
-    }
-    let name = r.target.as_ref()?;
-    let next = ids.len() as u32;
-    let target = *ids.entry(name.clone()).or_insert(next);
-    let span: usize = r
-        .cigar
-        .iter()
-        .filter(|c| uses_target(c.0))
-        .map(|c| c.1)
-        .sum();
-    Some(Hit {
-        target,
-        reverse: r.flag & REVERSE != 0,
-        start: r.pos,
-        end: r.pos + span,
-    })
-}
-
-fn lines_of<'a>(records: &'a [Record], ids: &mut HashMap<String, u32>) -> Vec<Line<'a>> {
-    records
-        .iter()
-        .map(|r| Line {
-            read: &r.name,
-            hit: hit_of(r, ids),
-        })
-        .collect()
-}
-
-/// For each alignment of the two files whether it stays, and what the filter found.
-fn judge_records(
-    first: &[Record],
-    second: &[Record],
-    o: &FilterOptions,
-) -> Result<(Vec<bool>, Vec<bool>, Judging), String> {
-    let mut ids = HashMap::new();
-    let (a, b) = (lines_of(first, &mut ids), lines_of(second, &mut ids));
-    let judged = judge(&a, &b, o)?;
-    Ok((judged.first, judged.second, judged.report))
-}
-
-fn said_filter(j: &Judging, alignments: usize) -> Vec<String> {
-    let mut out = vec![format!(
-        "{} reads in the first file and {} in the second; {} pairs found by {}.",
-        j.reads_first,
-        j.reads_second,
-        j.pairs,
-        match j.naming {
-            super::filter::Naming::Equal => "the same name",
-            super::filter::Naming::Slash => "names ending in /1 and /2",
-            super::filter::Naming::Dot => "names ending in .1 and .2",
-        }
-    )];
-    if j.pairs * 2 < j.reads_first {
-        out.push(format!(
-            "warning: only {} of the {} reads of the first file have a mate in the second: the files may not be of one run of reads.",
-            j.pairs, j.reads_first
-        ));
-    }
-    out.push(match (j.range, j.orientation) {
-        (Some((low, high)), Some(o)) => format!(
-            "Usual insert size {low} to {high} bases, {o:?} direction, from {} pairs with one alignment each.",
-            j.measured
-        ),
-        (None, Some(o)) => format!(
-            "No pair with one alignment for each read lies as {o:?}: no insert size was measured, and no alignment is taken away."
-        ),
-        _ => "No pair has one alignment for each read: no insert size was measured, and no alignment is taken away.".into(),
-    });
-    out.push(format!(
-        "{} of {alignments} alignments marked {FAIL_TAG}.",
-        j.failed
-    ));
-    out
-}
-
 /// The text of a SAM file with the tag on the lines that do not stay.
 fn tagged(text: &str, stays: &[bool]) -> String {
     let mut out = String::with_capacity(text.len() + 16 * stays.iter().filter(|s| !**s).count());
@@ -592,20 +513,11 @@ fn run_all(a: &Args) -> Result<Vec<String>, String> {
     let contigs = contigs_of(&draft);
     let mut said = Vec::new();
     if let (Some(one), Some(two)) = (&a.first, &a.second) {
-        let (mut x, mut y) = (
+        let (x, y) = (
             mapped(&contigs, one, a.rules.max_errors)?,
             mapped(&contigs, two, a.rules.max_errors)?,
         );
-        let (stays_x, stays_y, report) = judge_records(&x.records, &y.records, &a.filter)?;
-        said.extend(said_filter(&report, x.records.len() + y.records.len()));
-        for (sam, stays) in [(&mut x, stays_x), (&mut y, stays_y)] {
-            for (record, stays) in sam.records.iter_mut().zip(stays) {
-                if !stays {
-                    record.tags.push(FAIL_TAG.to_string());
-                }
-            }
-            pile.add(std::mem::take(&mut sam.records).into_iter().map(Ok))?;
-        }
+        said.extend(add_pair(&mut pile, x, y, &a.filter)?);
     }
     for path in &a.unpaired {
         let sam = mapped(&contigs, path, a.rules.max_errors)?;
