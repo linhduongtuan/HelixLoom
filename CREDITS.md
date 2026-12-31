@@ -208,6 +208,11 @@ none of them are used here. Every rule, default and number that came from ApE is
   resolves a multi-scale hierarchy of sequence homology* (bioRxiv, 2026, doi 10.64898/2026.12.11.773213). **Its source is in HelixLoom,
   not a reimplementation**: version 0.2.2 at commit `c605371`, with the changes listed in `vendor/squint/VENDORED.md`. What the preprint
   says of its accuracy and speed was not checked here.
+* **Genotyping HLA and KIR genes from reads** (`src/seq/t1k/`, `helixloom t1k`): after **T1K** (Song, Bai, Liu, Li and Li, *Genome Research* 33(6):923-931, 2023,
+  doi 10.1101/gr.277585.122; github.com/mourisl/T1K, MIT; the notice is below). Written anew in Rust from T1K's paper and from its source as it was read on web pages
+  (the genotyper, the read aligner, the read extractor and the allele-file builder): **nothing of it was cloned, downloaded or run, and no text of it was copied**.
+  Parts of its source that were not read (the analyzer for new variants, the barcode corrector, the BAM extractor) are not in this program. The choices that the source did not settle
+  are this program's own, listed in `docs/T1K.md`.
 * **BAM** (`src/seq/variants/bam.rs`): written from the SAM/BAM specification (samtools.github.io/hts-specs); no code of htslib is used.
 
 Libraries (see `Cargo.toml`): `eframe` / `egui` (MIT or Apache-2.0), `png` (MIT or Apache-2.0), `flate2` (MIT or Apache-2.0), `rfd` (MIT),
@@ -328,3 +333,21 @@ as `docs/GENOMESCOPE.md` lists. The Apache licence gives it to them and to you w
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+`helixloom t1k` follows the source of **T1K**:
+
+> MIT License
+>
+> Copyright (c) 2021 Li Song, Bo Li, Heng Li
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the
+> "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+> following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

@@ -1050,6 +1050,25 @@ The owner asked for `--ngs` after 2.30 had listed it as missing. **TGS-GapCloser
 2. **Also done for it:** the pair step of `polypolish run` (the filter's judgement and the tag put on the alignments) moved to `polypolish::pair`, so that `run` and `gapclose` share it; the details file is now written from numbers (`Segment`, `Kind`), with the same text as before.
 3. **Not done:** a run on real reads (the long reads' errors in the fill were made up too); a comparison with TGS-GapCloser's Pilon step; Racon polishing inside `gapclose` (`--racon`, `--r_round`); polishing before the choice of the candidate (the README's order); the thresholds of the polisher as options (`-d`, `-m`, `-i`, `-v` are Polypolish's defaults); large genomes (about 30 bytes of votes for each base of the scaffolds, besides the reads); a pipeline step option; a window.
 
+### 2.32 Genotyping HLA and KIR genes from reads, after T1K (31 December 2026)
+
+T1K (https://github.com/mourisl/T1K, Song, Bai, Liu, Li and Li, *Genome Research* 2023) is under the MIT licence, as HelixLoom is, so **its source was read, on web pages, and the program
+was written anew in Rust**; nothing was cloned, downloaded or run, and no allele data (IPD-IMGT/HLA, IPD-KIR) was downloaded. The notice is in `CREDITS.md`.
+
+1. **`helixloom t1k`: built, 31 December 2026** (`docs/T1K.md`, `src/seq/t1k/`): the candidate reads (k-mer index, low-complexity left out, pairs kept by either mate), each read on every allele it fits
+   (seeds, chaining, banded affine extension, mate pairing and its filters), read groups with weights by similarity, the abundance by expectation-maximisation with SQUAREM, the choice of the two alleles
+   of each gene with the likelihood filter, the rescue of a series, the refinement search for genes of more than two series, and the quality from the upper tail of the normal distribution. T1K's option names,
+   its presets (`hla`, `hla-wgs`, `kir-wgs`, `kir-wes`) and its output files (`_genotype.tsv`, `_allele.tsv`, `_aligned*.fa`, `_candidate*.fq`). **Run on made-up genes only** (random 600-base genes with one to three
+   alleles, reads and pairs cut from a chosen genotype): heterozygous and homozygous genes, several genes, a gene without reads, a rare third series, alleles the reads cannot tell apart and an intron difference come out as they should.
+2. **Reviewed by three readers the same day** (the genotyper against its spec, the read aligner against its spec, the command line and failure paths; two were run again after a network error ended them). The genotyper matched the spec
+   but for a sum in hash order that made ties between pairs of series differ from run to run (now ordered), the count of a read group that may go below 0 as in T1K, a rounding order and a guard on the EM norm. The aligner matched but for a tie
+   in the traceback (deletion before insertion, as in T1K), the code of an N (A, as in T1K) and the exons of a header (all pairs, as in T1K, with a range check). The command line had 14 findings, mostly low: an allele name without `*`
+   (now refused: the files of IPD have the name in their second word, and with a gene for each allele the comparison of genes grows with the square of their number; the reviewer judged it would hang or run out of memory, not tried), folders of a prefix made only after the work, `-s 97` and other values out of range, the reads of
+   `-n` still written as aligned, and some that are written in `docs/T1K.md` instead of changed (a hard link to an input, mates paired by place, memory, files written one after the other).
+3. **Not done:** a run on real reads or on real IPD alleles, a comparison with T1K (nothing says its calls are T1K's); `t1k-build` (making the allele file from the `.dat` files), BAM input, interleaved input,
+   barcodes and single cells, the analysis of new variants (`analyzer`, VCF), `--alleleWhitelist`, `--outputReadAssignment`, the abundance file, KIR copy number, threads; the unread parts of its source (the analyzer, the barcode
+   corrector, the BAM extractor, the inside of its read reader); a window, a workstation job, a pipeline step.
+
 ### 2.4 Trust
 * ★ **A benchmark page (M).** For every analysis, say how it was checked and how accurate it is (the golden tests already
   compare Tm, PCR, tree building, DSSP, ABIF reading and the calculators with the reference programs; show that to the user).

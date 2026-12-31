@@ -40,6 +40,7 @@ HelixLoom workstation server
   helixloom hifiadapt [-p PREFIX] [-o DIR] [-l 44] [-m 97] [-t N] [--adapters FASTA] INPUT...    remove PacBio HiFi reads that still hold adapter sequence, after HiFiAdapterFilt: BAM/FASTQ/FASTA in; blocklist, hit table, filtered FASTQ.gz and stats out (`hifiadapt --help`; also `hifiadapterfilt`)
   helixloom polish [options] READS OVERLAPS TARGETS      put a draft right with the reads that overlap it, after Racon (also `helixloom racon`; OVERLAPS may be -, or use --map READS TARGETS, to make them with the program's own mapper; -f corrects reads; PAF, SAM or MHAP; docs/POLISH.md)
   helixloom polypolish (run|polish|filter|map) ...       polish a draft with short reads that are aligned to every place they fit, after Polypolish (`polypolish --help`)
+  helixloom t1k -f ALLELES.fa (-1 R1 -2 R2 | -u READS) [-o PREFIX]    genotype HLA and KIR genes from reads, after T1K: candidate reads, abundance of each allele by expectation-maximisation, the alleles of each gene chosen and given a quality (`t1k --help`; docs/T1K.md)
   helixloom variants REF READS     the differences between reads and a reference, and the consensus, for one copy of a sequence: VCF, FASTA (`variants --help`)
   helixloom wfa REFERENCE QUERIES  exact gap-affine alignment of whole sequences with whole sequences (WFA, BiWFA): PAF with the CIGAR (`wfa --help`)
   helixloom count -a ANN SAM...    the reads on each gene, from SAM or BAM files and a GTF, GFF3 or SAF annotation, after featureCounts (`count --help`)
@@ -838,6 +839,7 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         "squint" => crate::seq::squint::cli::run(rest),
         "polish" | "racon" => crate::seq::polish::cli::run(rest),
         "polypolish" => crate::seq::polypolish::cli::run(rest),
+        "t1k" => crate::seq::t1k::cli::run(rest),
         "flagger" => crate::seq::flagger::cli::run(rest),
         "hifiadapt" | "hifiadapterfilt" => crate::seq::hifiadapt::cli::run(rest),
         "wfa" => crate::seq::wfa::cli::run(rest),

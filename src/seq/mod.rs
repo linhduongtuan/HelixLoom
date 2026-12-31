@@ -76,6 +76,7 @@ pub mod sitesearch;
 pub mod spliced;
 pub mod squint;
 pub mod subalign;
+pub mod t1k;
 pub mod textmap;
 pub mod translation;
 pub mod tree;
